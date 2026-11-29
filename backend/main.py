@@ -1,0 +1,52 @@
+"""
+WHAT THIS FILE DOES:
+The starting point of Lemur's backend server.
+
+The "backend" is the behind-the-scenes program. It talks to the AI model,
+saves your chats, and edits files. The page you see (the "frontend") sends it
+requests, and this server answers them.
+
+There are two ways it gets started:
+  - The Lemur app (desktop/launcher.py) runs it inside the app and opens a window.
+    In that case this server ALSO serves the finished website (frontend/dist).
+  - Developer mode (./start.sh) runs it with:  uvicorn main:app --port 8000
+    and the website is served separately by Vite (with instant reloading).
+
+A "port" is a numbered door on your computer that programs use to talk to each other.
+"""
+
+from pathlib import Path
+
+from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
+
+import database
+from routes import canvas, chat, code, files, settings, train
+
+# Make sure the database tables exist before anything else happens.
+database.init_db()
+database.mark_interrupted_versions()  # clean up after a training run that was cut off
+
+app = FastAPI(title="Lemur")
+
+
+# Plug in each section's endpoints.
+app.include_router(chat.router)
+app.include_router(settings.router)
+app.include_router(files.router)
+app.include_router(code.router)
+app.include_router(canvas.router)
+app.include_router(train.router)
+
+
+@app.get("/api/health")
+def health():
+    """A tiny "are you alive?" check. The launcher uses it to know the server is ready."""
+    return {"ok": True}
+
+
+# Serve the built website (made by `npm run build`) at "/", so one server does everything.
+# This comes LAST so the /api/... addresses above always win.
+FRONTEND_DIST = Path(__file__).resolve().parent.parent / "frontend" / "dist"
+if FRONTEND_DIST.exists():
+    app.mount("/", StaticFiles(directory=FRONTEND_DIST, html=True), name="frontend")

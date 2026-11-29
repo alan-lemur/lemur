@@ -1,0 +1,61 @@
+"""
+WHAT THIS FILE DOES:
+The Settings API: lets the browser see and change which AI model is active,
+and save an optional Claude API key.
+
+  GET /api/settings  -> current provider, model, and whether a Claude key is saved
+  PUT /api/settings  -> change any of those
+  GET /api/models    -> every model you can pick, grouped by provider
+"""
+
+from fastapi import APIRouter
+from pydantic import BaseModel
+
+import database
+import providers
+
+router = APIRouter(prefix="/api", tags=["settings"])
+
+
+class SettingsUpdate(BaseModel):
+    # Every field is optional, so the browser can change just one thing at a time.
+    active_provider: str | None = None
+    active_model: str | None = None
+    anthropic_api_key: str | None = None  # send "" to remove the key
+
+
+def current_settings():
+    return {
+        "active_provider": database.get_setting("active_provider", providers.DEFAULT_PROVIDER),
+        "active_model": database.get_setting("active_model", providers.DEFAULT_MODEL),
+        # We never send the key itself back to the browser, only whether one exists.
+        "has_anthropic_key": bool(database.get_setting("anthropic_api_key")),
+    }
+
+
+@router.get("/settings")
+def get_settings():
+    return current_settings()
+
+
+@router.put("/settings")
+def update_settings(body: SettingsUpdate):
+    if body.active_provider is not None:
+        database.set_setting("active_provider", body.active_provider)
+    if body.active_model is not None:
+        database.set_setting("active_model", body.active_model)
+    if body.anthropic_api_key is not None:
+        database.set_setting("anthropic_api_key", body.anthropic_api_key.strip())
+    return current_settings()
+
+
+@router.get("/models")
+async def list_models():
+    """Ask every provider what it has. If one is unavailable, include the reason."""
+    result = {}
+    for name in ["ollama", "anthropic"]:
+        try:
+            result[name] = {"models": await providers.get_provider(name).list_models(), "error": None}
+        except providers.ProviderError as e:
+            result[name] = {"models": [], "error": str(e)}
+    return result

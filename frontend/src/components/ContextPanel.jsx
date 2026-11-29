@@ -1,0 +1,140 @@
+/*
+  WHAT THIS FILE DOES:
+  The collapsible "Context" panel on the right side of a chat. It lists every
+  file in the conversation:
+    - files you uploaded       (blue "uploaded" tag)
+    - files the AI created     (green "created" tag)
+    - files the AI rewrote     (amber "edited" tag)
+    - files passed in from another box on the Assembly Line (pink "input" tag)
+
+  For each file you can:
+    - click its name   -> preview it
+    - click the eye    -> hide it from / show it to the AI (hidden files stay listed, grayed out)
+    - click the trash  -> remove it from the chat entirely
+
+  Whatever has its eye "open" is sent to the AI with every message.
+*/
+import { useRef } from "react";
+import { Eye, EyeOff, FileText, FileImage, FileCode2, Trash2, Upload, PanelRightClose, Info } from "lucide-react";
+
+const SOURCE_STYLES = {
+  uploaded: "bg-sky-500/10 text-sky-700",
+  created: "bg-emerald-500/10 text-emerald-700",
+  edited: "bg-amber-500/10 text-amber-700",
+  input: "bg-fuchsia-500/10 text-fuchsia-700",
+};
+
+export default function ContextPanel({ files, highlightIds, onUpload, onToggle, onDelete, onPreview, onClose }) {
+  const inputRef = useRef(null);
+
+  // A rough estimate of how much the AI has to read: ~4 characters per "token".
+  const inContext = files.filter((f) => f.in_context);
+  const approxTokens = Math.round(inContext.reduce((sum, f) => sum + f.size, 0) / 4);
+  const tooBig = approxTokens > 10000; // the local model's file budget (see backend/providers/ollama.py)
+
+  return (
+    <aside className="flex w-72 shrink-0 flex-col border-l border-zinc-200/80 bg-[#F4F4F5]">
+      {/* Header */}
+      <div className="flex h-12 shrink-0 items-center justify-between border-b border-zinc-200/80 px-3">
+        <div className="flex items-baseline gap-2">
+          <h2 className="text-sm font-medium text-zinc-900">Context</h2>
+          <span className="text-xs text-zinc-500">
+            {inContext.length}/{files.length} in use
+          </span>
+        </div>
+        <button onClick={onClose} title="Hide panel" className="rounded p-1 text-zinc-500 hover:bg-zinc-200 hover:text-zinc-800">
+          <PanelRightClose size={16} />
+        </button>
+      </div>
+
+      {/* File list */}
+      <div className="flex-1 overflow-y-auto p-2">
+        {files.length === 0 ? (
+          <div className="mt-6 px-3 text-center text-xs leading-relaxed text-zinc-500">
+            No files yet. Upload files (or drag them onto the chat) and the AI will be able to read them.
+            Files the AI writes will show up here too.
+          </div>
+        ) : (
+          files.map((f) => (
+            <div
+              key={f.id}
+              className={`group mb-1 flex items-center gap-2 rounded-lg px-2 py-1.5 transition-colors ${
+                highlightIds.includes(f.id) ? "bg-orange-500/15 ring-1 ring-orange-500/40" : "hover:bg-zinc-100"
+              }`}
+            >
+              <FileIcon file={f} />
+              <button
+                onClick={() => onPreview(f)}
+                title={`Preview ${f.name}`}
+                className={`min-w-0 flex-1 text-left ${f.in_context ? "" : "opacity-40"}`}
+              >
+                <div className="truncate text-sm text-zinc-800">{f.name}</div>
+                <div className="flex items-center gap-1.5 text-[11px] text-zinc-500">
+                  <span className={`rounded px-1.5 ${SOURCE_STYLES[f.source] || ""}`}>{f.source}</span>
+                  <span>{formatSize(f.size)}</span>
+                </div>
+              </button>
+              <button
+                onClick={() => onToggle(f)}
+                title={f.in_context ? "AI can see this. Click to hide it from the AI" : "Hidden from AI. Click to include it"}
+                className={`rounded p-1 ${f.in_context ? "text-orange-700 hover:bg-zinc-200" : "text-zinc-400 hover:bg-zinc-200 hover:text-zinc-700"}`}
+              >
+                {f.in_context ? <Eye size={15} /> : <EyeOff size={15} />}
+              </button>
+              <button
+                onClick={() => onDelete(f)}
+                title="Remove from chat"
+                className="rounded p-1 text-zinc-400 opacity-0 hover:bg-zinc-200 hover:text-red-600 group-hover:opacity-100"
+              >
+                <Trash2 size={14} />
+              </button>
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* Footer: size estimate + upload button */}
+      <div className="shrink-0 space-y-2 border-t border-zinc-200/80 p-3">
+        {inContext.length > 0 && (
+          <div className={`flex items-start gap-1.5 text-[11px] ${tooBig ? "text-amber-700" : "text-zinc-500"}`}>
+            <Info size={12} className="mt-0.5 shrink-0" />
+            <span>
+              About {approxTokens.toLocaleString()} tokens of files in use.
+              {tooBig && " That's more than the local model can read at once, so long files will be cut short."}
+            </span>
+          </div>
+        )}
+        <input
+          ref={inputRef}
+          type="file"
+          multiple
+          hidden
+          onChange={(e) => {
+            onUpload(e.target.files);
+            e.target.value = ""; // reset so choosing the same file again still works
+          }}
+        />
+        <button
+          onClick={() => inputRef.current.click()}
+          className="flex w-full items-center justify-center gap-2 rounded-lg border border-zinc-300 bg-zinc-100 py-2 text-sm text-zinc-800 hover:bg-zinc-200"
+        >
+          <Upload size={14} /> Add files
+        </button>
+      </div>
+    </aside>
+  );
+}
+
+function FileIcon({ file }) {
+  const cls = "shrink-0 text-zinc-500";
+  if (file.mime?.startsWith("image/")) return <FileImage size={16} className={cls} />;
+  if (/\.(py|js|jsx|ts|tsx|java|c|cpp|h|rs|go|rb|html|css|json|sh|sql)$/i.test(file.name))
+    return <FileCode2 size={16} className={cls} />;
+  return <FileText size={16} className={cls} />;
+}
+
+export function formatSize(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}

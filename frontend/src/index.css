@@ -1,0 +1,105 @@
+/*
+  WHAT THIS FILE DOES:
+  Global styles for Lemur. Almost all styling is done with Tailwind "utility
+  classes" written right in the components (e.g. className="bg-white p-4").
+  This file loads Tailwind and the code-highlighting colors, and sets the
+  Lemur look:
+    - light grey background, white panels, near-black text
+    - black and orange for the big, important things (logo, navigation, main buttons)
+    - light grey for small "functional" icons (edit, delete, copy...)
+*/
+@import "tailwindcss";
+@plugin "@tailwindcss/typography";
+
+/* Colors for syntax-highlighted code blocks (a light theme). */
+@import "highlight.js/styles/github.css";
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background-color: #e9e9eb; /* Lemur light grey */
+  color: #18181b;
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Thin, subtle scrollbars. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #c4c4ca transparent;
+}
+
+/* Text you select is highlighted in a soft orange. */
+::selection {
+  background: #fed7aa;
+}
+
+/* Code blocks inside chat messages. */
+.prose pre {
+  background-color: #f6f8fa !important;
+  border: 1px solid #e4e4e7;
+  border-radius: 0.6rem;
+  padding: 0;
+  margin: 0;
+}
+.prose pre code.hljs {
+  background: transparent;
+  padding: 0.9rem 1rem;
+  display: block;
+  overflow-x: auto;
+}
+
+/* Opening a canvas box: a quick "grow" animation so it feels like the box expanded. */
+.box-open {
+  animation: box-open 0.18s ease-out;
+}
+@keyframes box-open {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+/* React Flow's zoom buttons. */
+.react-flow__controls-button {
+  background: #ffffff;
+  border-bottom-color: #e4e4e7;
+  fill: #3f3f46;
+}
+.react-flow__controls-button:hover {
+  background: #f4f4f5;
+}
+
+/* Make the canvas background match the rest of the app. */
+.react-flow {
+  --xy-background-color: #e9e9eb;
+  --xy-minimap-background-color: #ffffff;
+}
+
+/* The dots on each box's sides that you drag lines between. */
+.react-flow__handle.box-handle {
+  width: 14px;
+  height: 14px;
+  background: #ffffff;
+  border: 2px solid #18181b;
+}
+.react-flow__handle.box-handle:hover,
+.react-flow__handle.connectingfrom,
+.react-flow__handle.connectingto {
+  background: #f97316;
+  border-color: #18181b;
+}
+
+/* A line into a box that's working "flows" (its dashes move). */
+.edge-flowing {
+  animation: edge-flow 0.6s linear infinite;
+}
+@keyframes edge-flow {
+  to {
+    stroke-dashoffset: -10;
+  }
+}

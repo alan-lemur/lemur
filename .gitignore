@@ -1,0 +1,7 @@
+# Files git should ignore: installed libraries and your personal data.
+backend/.venv/
+frontend/node_modules/
+frontend/dist/
+data/
+__pycache__/
+.DS_Store

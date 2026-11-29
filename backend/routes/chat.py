@@ -1,0 +1,168 @@
+"""
+WHAT THIS FILE DOES:
+The Chat API: the "menu" of requests the browser can make about conversations.
+
+Each function below is an "endpoint": a web address the frontend can call.
+For example, when you click "New chat", the browser sends
+    POST /api/conversations
+and the create() function below runs and replies with the new chat.
+
+  GET    /api/conversations                 -> list all chats
+  POST   /api/conversations                 -> make a new chat
+  GET    /api/conversations/{id}            -> one chat plus all its messages
+  PATCH  /api/conversations/{id}            -> rename a chat
+  DELETE /api/conversations/{id}            -> delete a chat
+  POST   /api/conversations/{id}/messages   -> send a message; reply streams back
+"""
+
+import json
+
+from fastapi import APIRouter, HTTPException
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
+
+import ai_files
+import chain
+import database
+import file_store
+import providers
+
+router = APIRouter(prefix="/api/conversations", tags=["chat"])
+
+# Instructions the model gets at the start of every chat (it never shows in the UI).
+SYSTEM_PROMPT = (
+    "You are Lemur, a helpful AI assistant running locally on the user's Mac. "
+    "The user is a beginner programmer, so explain things clearly. "
+    "Format answers with Markdown, and put code in fenced code blocks with a language tag.\n\n"
+    "When you write a COMPLETE file the user should keep, put the file name after the language "
+    "on the opening fence, like this:\n"
+    "```python hello.py\nprint('hi')\n```\n"
+    "Files written that way are saved automatically. For short examples, leave the file name off."
+)
+
+
+# "BaseModel" classes describe the shape of JSON the browser sends us.
+# FastAPI checks incoming data against them automatically.
+class NewMessage(BaseModel):
+    content: str
+
+
+class Rename(BaseModel):
+    title: str
+
+
+@router.get("")
+def list_all():
+    return database.list_conversations()
+
+
+@router.post("")
+def create():
+    return database.create_conversation()
+
+
+@router.get("/{conv_id}")
+def get_one(conv_id: str):
+    conv = database.get_conversation(conv_id)
+    if not conv:
+        raise HTTPException(404, "Conversation not found")
+    conv["messages"] = database.list_messages(conv_id)
+    return conv
+
+
+@router.patch("/{conv_id}")
+def rename(conv_id: str, body: Rename):
+    database.rename_conversation(conv_id, body.title.strip() or "Untitled")
+    return database.get_conversation(conv_id)
+
+
+@router.delete("/{conv_id}")
+def delete(conv_id: str):
+    database.delete_conversation(conv_id)
+    file_store.delete_conversation_files(conv_id)  # also remove its files from disk
+    return {"ok": True}
+
+
+@router.post("/{conv_id}/messages")
+async def send_message(conv_id: str, body: NewMessage):
+    """Save your message, then stream the AI's reply back piece by piece.
+
+    The reply is sent as "NDJSON": one small JSON object per line, like
+        {"type": "delta", "text": "Hel"}
+        {"type": "delta", "text": "lo!"}
+        {"type": "done", "message": {...the saved reply...}}
+    The browser reads these lines as they arrive and adds each piece to the screen.
+    """
+    if not database.get_conversation(conv_id):
+        raise HTTPException(404, "Conversation not found")
+    if not body.content.strip():
+        raise HTTPException(400, "Message is empty")
+    if conv_id in chain.CONTROLLED:
+        raise HTTPException(409, "This box is being run by the Assembly Line right now. Wait for the run to finish (or stop it).")
+
+    async def event_stream():
+        async for event in chat_turn(conv_id, body.content):
+            yield json.dumps(event) + "\n"
+
+    return StreamingResponse(event_stream(), media_type="application/x-ndjson")
+
+
+async def chat_turn(conv_id: str, text: str):
+    """One full chat turn: save your message, stream the AI's reply, save it, and
+    save any files it wrote. Yields events (Python dicts):
+        {"type": "warning", ...}, {"type": "delta", "text": ...},
+        {"type": "error", "error": ...}, {"type": "done", "message": ..., "files": [...]}
+
+    It's a separate function (not inside the endpoint) so the Assembly Line can run
+    Chat boxes with exactly the same logic.
+    """
+    conv = database.get_conversation(conv_id)
+    text = text.strip()
+
+    # 1. Save the user's message.
+    database.add_message(conv_id, "user", text)
+
+    # 2. Give the chat a title from its first message (like Claude.ai does).
+    if conv["title"] == "New chat":
+        database.rename_conversation(conv_id, text[:50] + ("…" if len(text) > 50 else ""))
+
+    # 3. Build the full history to send to the model (it has no memory of its own,
+    #    so every turn we resend the whole conversation).
+    history = [{"role": m["role"], "content": m["content"]} for m in database.list_messages(conv_id)]
+    provider, model = providers.get_active()
+
+    # 3b. Add every file that's switched on in the Context panel to the instructions.
+    #     The model can only read so much at once, so big files get cut short.
+    context_text, context_warnings = file_store.build_context(conv_id, provider.context_chars)
+    system = SYSTEM_PROMPT + ("\n\n" + context_text if context_text else "")
+
+    reply = ""
+    saved = False
+    try:
+        for w in context_warnings:
+            yield {"type": "warning", "warning": w}
+        try:
+            async for piece in provider.stream_chat(model, history, system=system):
+                reply += piece
+                yield {"type": "delta", "text": piece}
+        except providers.ProviderError as e:
+            yield {"type": "error", "error": str(e)}
+        except Exception as e:  # any surprise bug: report it instead of hanging
+            yield {"type": "error", "error": f"Unexpected error: {e}"}
+
+        # 4. Save whatever the AI said (even a partial reply if it errored midway).
+        if reply:
+            msg = database.add_message(conv_id, "assistant", reply)
+            saved = True
+
+            # 5. If the AI wrote any named files, save them to the Context panel.
+            changed = [
+                file_store.write_file(conv_id, name, content, source_if_new="created")
+                for name, content in ai_files.extract_files(reply)
+            ]
+            yield {"type": "done", "message": msg, "files": changed}
+    finally:
+        # If you pressed Stop, the browser hangs up early and we land here.
+        # Still save the part of the reply that arrived.
+        if reply and not saved:
+            database.add_message(conv_id, "assistant", reply)

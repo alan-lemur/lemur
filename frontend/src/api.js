@@ -1,0 +1,182 @@
+/*
+  WHAT THIS FILE DOES:
+  Every way the frontend talks to the backend lives here, in one place.
+
+  An "API call" is the browser sending a request to the Python server and
+  getting data back (usually JSON, a text format for data that looks like
+  JavaScript objects). Components call these functions instead of using
+  fetch() directly, so if an address ever changes we fix it here only.
+*/
+
+// Small helper: send a request, turn errors into readable messages, return JSON.
+async function request(method, url, body) {
+  const res = await fetch(url, {
+    method,
+    headers: body ? { "Content-Type": "application/json" } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (!res.ok) {
+    let detail = await res.text();
+    try {
+      detail = JSON.parse(detail).detail ?? detail;
+    } catch {
+      /* not JSON; keep the plain text */
+    }
+    // Show the server's friendly message. Only add the status number if there's no message.
+    if (typeof detail !== "string") detail = JSON.stringify(detail);
+    throw new Error(detail || `Request failed (${res.status})`);
+  }
+  return res.json();
+}
+
+// ---- Conversations -------------------------------------------------------
+export const listConversations = () => request("GET", "/api/conversations");
+export const createConversation = () => request("POST", "/api/conversations");
+export const getConversation = (id) => request("GET", `/api/conversations/${id}`);
+export const renameConversation = (id, title) =>
+  request("PATCH", `/api/conversations/${id}`, { title });
+export const deleteConversation = (id) => request("DELETE", `/api/conversations/${id}`);
+
+// ---- Files (Context panel) -----------------------------------------------
+export const listFiles = (convId) => request("GET", `/api/conversations/${convId}/files`);
+export const setFileInContext = (fileId, inContext) =>
+  request("PATCH", `/api/files/${fileId}`, { in_context: inContext });
+export const deleteFile = (fileId) => request("DELETE", `/api/files/${fileId}`);
+export const getFileText = (fileId) => request("GET", `/api/files/${fileId}/text`);
+// Web addresses for showing or downloading a file directly.
+export const fileRawUrl = (fileId) => `/api/files/${fileId}/raw`;
+export const fileDownloadUrl = (fileId) => `/api/files/${fileId}/raw?download=true`;
+
+// Uploads use "FormData", the browser's standard way of sending files.
+export async function uploadFiles(convId, fileList) {
+  const form = new FormData();
+  for (const f of fileList) form.append("files", f);
+  const res = await fetch(`/api/conversations/${convId}/files`, { method: "POST", body: form });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    const detail = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail);
+    throw new Error(`Upload failed (${res.status}): ${detail || "unknown error"}`);
+  }
+  return res.json();
+}
+
+// ---- Settings & models ---------------------------------------------------
+export const getSettings = () => request("GET", "/api/settings");
+export const updateSettings = (changes) => request("PUT", "/api/settings", changes);
+export const listModels = () => request("GET", "/api/models");
+
+/*
+  Send a chat message and receive the reply as a stream.
+
+  The server sends back one JSON object per line as the AI "types":
+     {"type":"delta","text":"Hel"}   <- a new piece of the reply
+     {"type":"done","message":{...}} <- finished; here's the saved message
+     {"type":"error","error":"..."}  <- something went wrong
+  For each line we call onEvent(theObject) so the page can update live.
+
+  `signal` lets the Stop button cancel the request partway through.
+*/
+export function streamMessage(conversationId, content, onEvent, signal) {
+  return streamNdjson(`/api/conversations/${conversationId}/messages`, { content }, onEvent, signal);
+}
+
+// The general version: POST some JSON, then call onEvent() for each line that streams back.
+export async function streamNdjson(url, body, onEvent, signal) {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body ?? {}),
+    signal,
+  });
+  if (!res.ok) {
+    let detail = await res.text();
+    try {
+      detail = JSON.parse(detail).detail ?? detail;
+    } catch {
+      /* plain text */
+    }
+    throw new Error(detail);
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = ""; // holds a half-received line until the rest arrives
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split("\n");
+    buffer = lines.pop(); // the last piece may be incomplete; keep it for later
+    for (const line of lines) {
+      if (line.trim()) onEvent(JSON.parse(line));
+    }
+  }
+  if (buffer.trim()) onEvent(JSON.parse(buffer));
+}
+
+// ---- Code Builder ----------------------------------------------------------
+export const pickFolder = () => request("POST", "/api/code/pick-folder");
+export const listProjects = () => request("GET", "/api/code/projects");
+export const openProject = (path) => request("POST", "/api/code/projects", { path });
+export const forgetProject = (id) => request("DELETE", `/api/code/projects/${id}`);
+export const getProjectTree = (id) => request("GET", `/api/code/projects/${id}/tree`);
+export const readProjectFile = (id, path) =>
+  request("GET", `/api/code/projects/${id}/file?path=${encodeURIComponent(path)}`);
+export const saveProjectFile = (id, path, content) =>
+  request("PUT", `/api/code/projects/${id}/file`, { path, content });
+export const getCodeSession = (id, conversationId) =>
+  request("GET", `/api/code/projects/${id}/session` + (conversationId ? `?conversation_id=${conversationId}` : ""));
+export const extraCodeChat = (id) => request("POST", `/api/code/projects/${id}/extra-chat`);
+export const newCodeChat = (id) => request("POST", `/api/code/projects/${id}/new-chat`);
+export const stopCommand = (id) => request("POST", `/api/code/projects/${id}/stop`);
+
+// These stream their results back line by line (see streamNdjson above).
+export const sendCodeMessage = (id, conversationId, content, openFile, onEvent, signal) =>
+  streamNdjson(
+    `/api/code/projects/${id}/messages`,
+    { content, open_file: openFile, conversation_id: conversationId },
+    onEvent,
+    signal
+  );
+export const continueCodeAgent = (id, conversationId, openFile, onEvent, signal) =>
+  streamNdjson(`/api/code/projects/${id}/continue`, { open_file: openFile, conversation_id: conversationId }, onEvent, signal);
+export const decideAction = (actionId, approve, onEvent) =>
+  streamNdjson(`/api/code/actions/${actionId}/decide`, { approve }, onEvent);
+export const runTerminalCommand = (id, command, onEvent) =>
+  streamNdjson(`/api/code/projects/${id}/terminal`, { command }, onEvent);
+
+// ---- Assembly Line (canvases) ------------------------------------------------
+export const listCanvases = () => request("GET", "/api/canvases");
+export const createCanvas = (name) => request("POST", "/api/canvases", { name });
+export const getCanvas = (id) => request("GET", `/api/canvases/${id}`);
+export const saveCanvas = (id, changes) => request("PUT", `/api/canvases/${id}`, changes);
+export const deleteCanvas = (id) => request("DELETE", `/api/canvases/${id}`);
+export const createBox = (kind, name, projectPath) =>
+  request("POST", "/api/canvases/boxes", { kind, name, project_path: projectPath });
+export const getBoxSummaries = (boxes) => request("POST", "/api/canvases/summaries", { boxes });
+
+// Running a canvas (Phase 5)
+export const runCanvas = (id) => request("POST", `/api/canvases/${id}/run`);
+export const getRunStatus = (id) => request("GET", `/api/canvases/${id}/run`);
+export const stopRun = (id) => request("POST", `/api/canvases/${id}/run/stop`);
+
+// ---- Train (Phase 6) ----------------------------------------------------------
+export const listExamples = () => request("GET", "/api/train/examples");
+export const addExample = (prompt, response) => request("POST", "/api/train/examples", { prompt, response });
+export const editExample = (id, prompt, response) => request("PUT", `/api/train/examples/${id}`, { prompt, response });
+export const deleteExample = (id) => request("DELETE", `/api/train/examples/${id}`);
+export const exportExamplesUrl = "/api/train/examples/export";
+export async function importExamples(file) {
+  const form = new FormData();
+  form.append("file", file);
+  const res = await fetch("/api/train/examples/import", { method: "POST", body: form });
+  if (!res.ok) throw new Error(`Import failed (${res.status})`);
+  return res.json();
+}
+export const getTrainStatus = () => request("GET", "/api/train/status");
+export const startTraining = (baseModel, preset) => request("POST", "/api/train/start", { base_model: baseModel, preset });
+export const cancelTraining = () => request("POST", "/api/train/cancel");
+export const listVersions = () => request("GET", "/api/train/versions");
+export const useVersion = (id) => request("POST", `/api/train/versions/${id}/use`);
+export const deleteVersion = (id) => request("DELETE", `/api/train/versions/${id}`);
