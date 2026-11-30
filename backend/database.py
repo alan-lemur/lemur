@@ -129,6 +129,11 @@ def init_db():
         # Phase 4: remember which project a Code Builder chat belongs to (one project can have many chats).
         if "project_id" not in columns:
             conn.execute("ALTER TABLE conversations ADD COLUMN project_id TEXT")
+        # Safety batch 6: remember where each message went (LOCAL Ollama or CLOUD Claude) and to which model.
+        msg_columns = [r["name"] for r in conn.execute("PRAGMA table_info(messages)")]
+        if "provider" not in msg_columns:
+            conn.execute("ALTER TABLE messages ADD COLUMN provider TEXT")
+            conn.execute("ALTER TABLE messages ADD COLUMN model TEXT")
 
         # Phase 6: your training examples, and each fine-tuned model version (v1, v2, ...).
         conn.executescript(
@@ -236,19 +241,22 @@ def list_messages(conv_id):
     return [dict(r) for r in rows]
 
 
-def add_message(conv_id, role, content):
-    """Save one message and return it."""
+def add_message(conv_id, role, content, provider=None, model=None):
+    """Save one message and return it. provider/model say where it was sent ("ollama" = LOCAL,
+    "anthropic" = CLOUD), for the badge on each message."""
     msg = {
         "id": new_id(),
         "conversation_id": conv_id,
         "role": role,
         "content": content,
         "created_at": time.time(),
+        "provider": provider,
+        "model": model,
     }
     with get_connection() as conn:
         conn.execute(
-            "INSERT INTO messages (id, conversation_id, role, content, created_at) VALUES (?, ?, ?, ?, ?)",
-            (msg["id"], conv_id, role, content, msg["created_at"]),
+            "INSERT INTO messages (id, conversation_id, role, content, created_at, provider, model) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (msg["id"], conv_id, role, content, msg["created_at"], provider, model),
         )
     touch_conversation(conv_id)
     return msg

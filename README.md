@@ -131,7 +131,7 @@ The bar on the far left switches sections. **Settings** (the ⚙ gear at the bot
 
 - **Active model**: the brain used by every section. Your local Ollama models are listed, and so are your own trained versions (`lemur:v1`, `lemur:v2`, …).
 - **Local models (Ollama)**: shows whether Ollama is running and which models you have.
-- **Claude (optional, cloud)**: paste an Anthropic API key (from **https://console.anthropic.com**) to also use Claude models. Messages sent to Claude **leave your computer and cost money**. The key is stored only on your Mac, in `data/workspace.db`.
+- **Claude (optional, cloud)**: paste an Anthropic API key (from **https://console.anthropic.com**) to also use Claude models. Messages sent to Claude **leave your computer and cost money**. The key is locked in your **Mac's Keychain** (look for "Lemur: Claude API key" in the Keychain Access app), never in Lemur's files, backups, or logs. Below the key you can set a **daily spending limit** (default $2; warning at 80%, Claude pauses at 100%) and choose whether to **hide private details** (on by default).
 
 The same model menu also sits at the top-right of every chat.
 
@@ -208,6 +208,7 @@ Everything saves automatically. The menu at the top-left renames, switches, crea
 - **Safe mode** (Settings): a lockdown switch. While on, there are no terminal commands, no internet (Claude and downloads are off), and no plugins. Turning it off needs your password.
 - **Activity log.** The **Activity** section lists everything that happened: AI requests, approvals, commands, model calls (marked LOCAL or CLOUD), logins, blocked requests, backups. Search it, filter it, and export it as CSV. Secrets are hidden before anything is logged.
 - **Assembly Line guard rails.** Tick **Pause before running** on any box and the run stops in front of it, shows exactly what it will send to the AI, and waits for **Continue** or **Stop here**. Every run has limits on AI steps and minutes of work (time waiting for you doesn't count; change them in Settings). A box whose AI keeps asking for the same thing is stopped as a loop. **Dry run** shows the order, prompts, and pauses without running anything. The big red **STOP RUN** button ends a run at any time.
+- **Cloud guard rails.** Every message shows a **LOCAL** or **CLOUD** tag. Before anything goes to Claude, emails, phone numbers, API keys, passwords, private keys, and card numbers are swapped for placeholders (Claude never sees them; Lemur puts the real values back on your Mac). A daily spending limit pauses Claude when reached.
 - **Nothing changes without your click.** Every file change shows a before/after diff and every command is shown in full, and both wait for **Approve**. This also applies in the middle of an Assembly Line run.
 - **Folders that are too broad are refused**: your whole home folder, Desktop, Documents, Downloads, and any folder that contains this app itself.
 

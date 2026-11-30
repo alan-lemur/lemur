@@ -21,12 +21,14 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
 import database
+import secrets_store
 import security
 from routes import auth, backup, canvas, chat, code, files, safety, settings, train
 
 # Make sure the database tables exist before anything else happens.
 database.init_db()
 database.mark_interrupted_versions()  # clean up after a training run that was cut off
+secrets_store.migrate_from_database()  # move an old Claude key out of the database, into the Keychain
 
 app = FastAPI(title="Lemur")
 app.state.serving_network = False  # the launcher sets this to True only if network access is on

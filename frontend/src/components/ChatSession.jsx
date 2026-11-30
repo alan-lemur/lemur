@@ -17,6 +17,7 @@ import Markdown from "./Markdown.jsx";
 import ModelPicker from "./ModelPicker.jsx";
 import ContextPanel from "./ContextPanel.jsx";
 import LemurLogo from "./LemurLogo.jsx";
+import WhereBadge from "./WhereBadge.jsx";
 import FilePreview from "./FilePreview.jsx";
 import {
   addExample,
@@ -191,7 +192,12 @@ export default function ChatSession({ conversationId, onConversationCreated, onA
           } else if (event.type === "done") {
             // Swap in the saved message, and remember which files this reply saved.
             const saved = { ...event.message, files: event.files };
-            setMessages((prev) => prev.map((m) => (m.id === aiId ? saved : m)));
+            // Your message went to the same place as the reply: give it the same LOCAL/CLOUD tag.
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === aiId ? saved : m.role === "user" && !m.provider ? { ...m, provider: saved.provider, model: saved.model } : m
+              )
+            );
             if (event.files?.length) {
               refreshFiles(id);
               setPanelOpen(true);
@@ -369,6 +375,9 @@ function MessageRow({ message, prompt, onOpenFile }) {
         {isUser ? <User size={15} /> : <LemurLogo size={20} />}
       </div>
       <div className="min-w-0 flex-1 pt-0.5">
+        <div className="mb-0.5">
+          <WhereBadge provider={message.provider} model={message.model} />
+        </div>
         {isUser ? (
           <p className="whitespace-pre-wrap text-[15px] leading-relaxed text-zinc-900">{message.content}</p>
         ) : message.pending && !message.content ? (

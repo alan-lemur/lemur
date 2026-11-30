@@ -23,6 +23,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowUp, Square, User, AlertTriangle, RotateCcw, CheckCheck, ChevronRight, Reply, Loader2 } from "lucide-react";
 import Markdown from "../Markdown.jsx";
 import ActionCard from "./ActionCard.jsx";
+import WhereBadge from "../WhereBadge.jsx";
 import LemurLogo from "../LemurLogo.jsx";
 import { splitAgentMessage } from "./agentText.js";
 import { continueCodeAgent, decideAction, getCodeSession, sendCodeMessage } from "../../api.js";
@@ -77,6 +78,7 @@ export default function AgentChat({ project, conversationId, openFile, onNewChat
     return () => clearInterval(timer);
   }, [runActive, project.id, conversationId, deciding]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const [notes, setNotes] = useState([]); // cloud notes: redactions, spending warnings
   const pending = actions.filter((a) => a.status === "pending");
   const highRiskCount = pending.filter((a) => a.risk?.level === "high").length;
 
@@ -91,12 +93,18 @@ export default function AgentChat({ project, conversationId, openFile, onNewChat
       setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, content: m.content + event.text } : m)));
     } else if (event.type === "assistant_done") {
       const id = tempIdRef.current;
-      setMessages((prev) => prev.map((m) => (m.id === id ? event.message : m)));
+      const done = event.message;
+      // Your message went to the same place as the reply: give it the same LOCAL/CLOUD tag.
+      setMessages((prev) =>
+        prev.map((m) => (m.id === id ? done : m.role === "user" && !m.provider ? { ...m, provider: done.provider, model: done.model } : m))
+      );
       setActions((prev) => [...prev, ...event.actions]);
     } else if (event.type === "tool_message") {
       setMessages((prev) => [...prev, event.message]);
     } else if (event.type === "error") {
       setError(event.error);
+    } else if (event.type === "warning") {
+      setNotes((prev) => [...prev, event.warning]); // e.g. "Lemur hid 1 email before sending to Claude"
     } else if (event.type === "run_controlled") {
       setRunActive(true); // the Assembly Line run will continue the AI; we'll watch
     }
@@ -105,6 +113,7 @@ export default function AgentChat({ project, conversationId, openFile, onNewChat
   async function runAgent(starter) {
     setStreaming(true);
     setError(null);
+    setNotes([]);
     abortRef.current = new AbortController();
     try {
       await starter(handleAgentEvent, abortRef.current.signal);
@@ -226,6 +235,12 @@ export default function AgentChat({ project, conversationId, openFile, onNewChat
         {messages.map((m) => (
           <AgentMessage key={m.id} message={m} actions={actions} onDecide={decide} deciding={deciding} />
         ))}
+        {notes.map((n, i) => (
+          <div key={i} className="mt-2 flex gap-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900">
+            <AlertTriangle size={14} className="mt-0.5 shrink-0" />
+            <span>{n}</span>
+          </div>
+        ))}
         {error && (
           <div className="mt-2 flex gap-2 rounded-lg border border-red-200 bg-red-50 p-2.5 text-xs text-red-800">
             <AlertTriangle size={14} className="mt-0.5 shrink-0" />
@@ -300,7 +315,10 @@ function AgentMessage({ message, actions, onDecide, deciding }) {
         <div className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-zinc-300 text-zinc-800">
           <User size={13} />
         </div>
-        <p className="whitespace-pre-wrap pt-0.5 text-sm text-zinc-900">{message.content}</p>
+        <div className="pt-0.5">
+          <WhereBadge provider={message.provider} model={message.model} />
+          <p className="whitespace-pre-wrap text-sm text-zinc-900">{message.content}</p>
+        </div>
       </div>
     );
   }
@@ -331,6 +349,7 @@ function AgentMessage({ message, actions, onDecide, deciding }) {
         <LemurLogo size={17} />
       </div>
       <div className="min-w-0 flex-1 text-sm">
+        <WhereBadge provider={message.provider} model={message.model} />
         {message.pending && !message.content && <span className="text-xs text-zinc-500">Thinking…</span>}
         {parts.map((p, i) =>
           p.type === "text" ? (

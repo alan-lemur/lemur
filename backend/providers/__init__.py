@@ -6,6 +6,7 @@ in Settings changes the "brain" everywhere at once.
 """
 
 import database
+import secrets_store
 
 from .anthropic_provider import AnthropicProvider
 from .base import Provider, ProviderError
@@ -36,7 +37,7 @@ def get_provider(name: str) -> Provider:
     if name == "anthropic" and database.get_setting("safe_mode") == "on":
         return _BlockedCloud()
     if name == "anthropic":
-        return AnthropicProvider(database.get_setting("anthropic_api_key"))
+        return AnthropicProvider(secrets_store.get_api_key())  # from the macOS Keychain
     return OllamaProvider()
 
 

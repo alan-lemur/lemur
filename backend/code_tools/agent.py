@@ -310,7 +310,12 @@ async def run_turns(project: dict, root: Path, open_file: str | None, conv_id: s
             yield _event(type="done")
             return
 
-        msg = database.add_message(conv_id, "assistant", reply)
+        notices = getattr(provider, "notices", None)
+        if notices:  # cloud notes (what was hidden, spending-limit warnings)
+            for note in notices:
+                yield _event(type="warning", warning=note)
+            notices.clear()
+        msg = database.add_message(conv_id, "assistant", reply, provider=provider.name, model=model)
         actions = create_actions(conv_id, msg["id"], root, parse_actions(reply))
         for a in actions:  # log what the AI asked to do (reads included)
             what = a.get("command") or a.get("path") or ""

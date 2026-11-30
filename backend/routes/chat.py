@@ -122,8 +122,9 @@ async def chat_turn(conv_id: str, text: str):
     conv = database.get_conversation(conv_id)
     text = text.strip()
 
-    # 1. Save the user's message.
-    database.add_message(conv_id, "user", text)
+    # 1. Save the user's message (tagged with where it's going: LOCAL or CLOUD).
+    provider, model = providers.get_active()
+    database.add_message(conv_id, "user", text, provider=provider.name, model=model)
 
     # 2. Give the chat a title from its first message (like Claude.ai does).
     if conv["title"] == "New chat":
@@ -132,7 +133,6 @@ async def chat_turn(conv_id: str, text: str):
     # 3. Build the full history to send to the model (it has no memory of its own,
     #    so every turn we resend the whole conversation).
     history = [{"role": m["role"], "content": m["content"]} for m in database.list_messages(conv_id)]
-    provider, model = providers.get_active()
     if getattr(provider, "blocked", False):
         activity.log("safety", "Cloud message blocked by Safe mode", f"{model} · chat {conv_id}", "blocked")
     else:
@@ -156,10 +156,13 @@ async def chat_turn(conv_id: str, text: str):
             yield {"type": "error", "error": str(e)}
         except Exception as e:  # any surprise bug: report it instead of hanging
             yield {"type": "error", "error": f"Unexpected error: {e}"}
+        # Cloud notes: what was hidden before sending, spending-limit warnings (cloud_guard.py).
+        for note in getattr(provider, "notices", []):
+            yield {"type": "warning", "warning": note}
 
         # 4. Save whatever the AI said (even a partial reply if it errored midway).
         if reply:
-            msg = database.add_message(conv_id, "assistant", reply)
+            msg = database.add_message(conv_id, "assistant", reply, provider=provider.name, model=model)
             saved = True
 
             # 5. If the AI wrote any named files, save them to the Context panel.

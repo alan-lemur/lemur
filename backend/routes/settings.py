@@ -8,12 +8,14 @@ and save an optional Claude API key.
   GET /api/models    -> every model you can pick, grouped by provider
 """
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 import activity
 import chain
+import cloud_guard
 import database
+import secrets_store
 import providers
 
 router = APIRouter(prefix="/api", tags=["settings"])
@@ -26,6 +28,8 @@ class SettingsUpdate(BaseModel):
     anthropic_api_key: str | None = None  # send "" to remove the key
     chain_max_steps: int | None = None     # Assembly Line limits (see chain.py)
     chain_max_minutes: int | None = None
+    cloud_daily_cap: float | None = None   # dollars per day for Claude (cloud_guard.py)
+    cloud_redaction: bool | None = None    # hide emails/keys/... before sending to Claude
 
 
 def current_settings():
@@ -33,8 +37,10 @@ def current_settings():
         "active_provider": database.get_setting("active_provider", providers.DEFAULT_PROVIDER),
         "active_model": database.get_setting("active_model", providers.DEFAULT_MODEL),
         # We never send the key itself back to the browser, only whether one exists.
-        "has_anthropic_key": bool(database.get_setting("anthropic_api_key")),
+        "has_anthropic_key": bool(secrets_store.get_api_key()),
+        "key_storage": secrets_store.where_stored(),  # "keychain" (or "file" as a fallback)
         **chain.limits(),
+        "cloud": cloud_guard.status(),  # today's estimated Claude spending, cap, redaction on/off
     }
 
 
@@ -53,12 +59,22 @@ def update_settings(body: SettingsUpdate):
         if value is not None:
             database.set_setting(key, str(max(1, min(value, top))))
             activity.log("canvas", "Assembly Line limit changed", f"{key} = {max(1, min(value, top))}")
+    if body.cloud_daily_cap is not None:
+        cap = max(0.01, min(body.cloud_daily_cap, 1000))
+        database.set_setting("cloud_daily_cap", f"{cap:.2f}")
+        activity.log("safety", "Daily cloud limit changed", f"${cap:.2f} per day")
+    if body.cloud_redaction is not None:
+        database.set_setting("cloud_redaction", "on" if body.cloud_redaction else "off")
+        activity.log("safety", "Redaction before cloud turned " + ("ON" if body.cloud_redaction else "OFF"))
     if body.active_provider is not None:
         database.set_setting("active_provider", body.active_provider)
     if body.active_model is not None:
         database.set_setting("active_model", body.active_model)
     if body.anthropic_api_key is not None:
-        database.set_setting("anthropic_api_key", body.anthropic_api_key.strip())
+        try:
+            secrets_store.set_api_key(body.anthropic_api_key)  # macOS Keychain, never the database
+        except secrets_store.SecretError as e:
+            raise HTTPException(400, str(e))
     return current_settings()
 
 

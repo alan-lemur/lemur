@@ -36,6 +36,7 @@ from pydantic import BaseModel
 import chain
 import activity
 import database
+import providers
 import safety
 from code_tools import agent
 from code_tools import project as proj
@@ -210,7 +211,8 @@ async def send_message(project_id: str, body: AgentMessage):
             database.update_action(a["id"], status="rejected", output="Skipped: the user sent a new message instead.")
     # Tell the AI how earlier actions turned out, then add your message.
     agent.save_results_message(conv_id)
-    database.add_message(conv_id, "user", text)
+    active, model = providers.get_active()
+    database.add_message(conv_id, "user", text, provider=active.name, model=model)  # for the LOCAL/CLOUD badge
 
     return _ndjson(agent.run_turns(p, root, body.open_file, conv_id))
 

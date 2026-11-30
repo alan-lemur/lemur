@@ -100,7 +100,13 @@ export default function SettingsPage() {
           <div className="mb-3">
             <Status
               ok={settings?.has_anthropic_key}
-              text={settings?.has_anthropic_key ? "A key is saved." : "No key saved. Local models only."}
+              text={
+                settings?.has_anthropic_key
+                  ? settings.key_storage === "keychain"
+                    ? "A key is saved, locked in your Mac's Keychain (not in Lemur's files)."
+                    : "A key is saved in data/secrets.env (only your user can read it)."
+                  : "No key saved. Local models only."
+              }
             />
           </div>
           <div className="flex gap-2">
@@ -128,6 +134,7 @@ export default function SettingsPage() {
             )}
           </div>
           {saved && <p className="mt-2 text-xs text-emerald-600">{saved}</p>}
+          {settings?.cloud && <CloudGuards cloud={settings.cloud} onChanged={load} />}
         </Card>
 
         <SafeModeCard />
@@ -461,5 +468,65 @@ function LimitsCard() {
       </div>
       <p className="mt-2 text-xs text-zinc-500">One AI step = one reply from the AI. A Chat box uses 1; a Code box uses one per reply while it works.</p>
     </Card>
+  );
+}
+
+// ---- Cloud guard rails: daily spending cap + redaction (backend/cloud_guard.py) --------
+function CloudGuards({ cloud, onChanged }) {
+  const [cap, setCap] = useState(String(cloud.cap));
+  const pct = Math.min(100, Math.round(cloud.fraction * 100));
+
+  async function saveCap() {
+    await updateSettings({ cloud_daily_cap: Number(cap) || 0.01 });
+    onChanged();
+  }
+
+  return (
+    <div className="mt-5 space-y-4 border-t border-zinc-200 pt-4">
+      <div>
+        <p className="mb-1 text-sm font-medium text-zinc-800">Daily spending limit</p>
+        <div className="mb-1.5 h-2 overflow-hidden rounded-full bg-zinc-200">
+          <div className={`h-full ${pct >= 100 ? "bg-red-600" : pct >= 80 ? "bg-amber-500" : "bg-emerald-500"}`} style={{ width: `${pct}%` }} />
+        </div>
+        <p className="mb-2 text-xs text-zinc-500">
+          Today: about ${cloud.spent.toFixed(2)} of ${cloud.cap.toFixed(2)} ({cloud.input_tokens.toLocaleString()} tokens in,{" "}
+          {cloud.output_tokens.toLocaleString()} out). You're warned at 80%; at 100% Claude pauses until tomorrow. Estimated from Anthropic's
+          price list; your real bill is at console.anthropic.com.
+        </p>
+        <div className="flex items-center gap-2 text-sm">
+          $
+          <input
+            type="number"
+            min="0.01"
+            step="0.5"
+            value={cap}
+            onChange={(e) => setCap(e.target.value)}
+            className="w-24 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-1.5 outline-none"
+          />
+          per day
+          <button onClick={saveCap} className="rounded-lg border border-zinc-300 px-3 py-1.5 text-zinc-700 hover:bg-zinc-200">
+            Save
+          </button>
+        </div>
+      </div>
+      <label className="flex items-start gap-2 text-sm text-zinc-800">
+        <input
+          type="checkbox"
+          checked={cloud.redaction}
+          onChange={async (e) => {
+            await updateSettings({ cloud_redaction: e.target.checked });
+            onChanged();
+          }}
+          className="mt-1 accent-orange-500"
+        />
+        <span>
+          <span className="font-medium">Hide private details before sending to Claude</span> (recommended)
+          <span className="block text-xs text-zinc-500">
+            Emails, phone numbers, API keys, passwords, private keys, and card numbers are swapped for placeholders like [[EMAIL_1]].
+            Claude never sees them; Lemur puts the real values back on your Mac.
+          </span>
+        </span>
+      </label>
+    </div>
   );
 }
