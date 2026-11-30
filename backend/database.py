@@ -152,17 +152,6 @@ def init_db():
         if "project_id" not in columns:
             conn.execute("ALTER TABLE conversations ADD COLUMN project_id TEXT")
         # Safety batch 6: remember where each message went (LOCAL Ollama or CLOUD Claude) and to which model.
-        # Safety batch 8: training examples must be reviewed ("approved") before training,
-        # and some can be set aside as a "test" set to check each new version.
-        ex_columns = [r["name"] for r in conn.execute("PRAGMA table_info(train_examples)")]
-        if "approved" not in ex_columns:
-            conn.execute("ALTER TABLE train_examples ADD COLUMN approved INTEGER NOT NULL DEFAULT 0")
-            conn.execute("ALTER TABLE train_examples ADD COLUMN role TEXT NOT NULL DEFAULT 'train'")
-        v_columns = [r["name"] for r in conn.execute("PRAGMA table_info(model_versions)")]
-        if "eval_status" not in v_columns:
-            conn.execute("ALTER TABLE model_versions ADD COLUMN eval_status TEXT")   # running / done / skipped / failed
-            conn.execute("ALTER TABLE model_versions ADD COLUMN eval_score REAL")    # 0-100, higher = closer to your answers
-            conn.execute("ALTER TABLE model_versions ADD COLUMN eval_details TEXT")  # JSON per test example (encrypted)
         msg_columns = [r["name"] for r in conn.execute("PRAGMA table_info(messages)")]
         if "provider" not in msg_columns:
             conn.execute("ALTER TABLE messages ADD COLUMN provider TEXT")
@@ -194,6 +183,19 @@ def init_db():
             );
             """
         )
+
+        # (Runs AFTER the tables above exist, so a brand-new install works too.)
+        # Safety batch 8: training examples must be reviewed ("approved") before training,
+        # and some can be set aside as a "test" set to check each new version.
+        ex_columns = [r["name"] for r in conn.execute("PRAGMA table_info(train_examples)")]
+        if "approved" not in ex_columns:
+            conn.execute("ALTER TABLE train_examples ADD COLUMN approved INTEGER NOT NULL DEFAULT 0")
+            conn.execute("ALTER TABLE train_examples ADD COLUMN role TEXT NOT NULL DEFAULT 'train'")
+        v_columns = [r["name"] for r in conn.execute("PRAGMA table_info(model_versions)")]
+        if "eval_status" not in v_columns:
+            conn.execute("ALTER TABLE model_versions ADD COLUMN eval_status TEXT")   # running / done / skipped / failed
+            conn.execute("ALTER TABLE model_versions ADD COLUMN eval_score REAL")    # 0-100, higher = closer to your answers
+            conn.execute("ALTER TABLE model_versions ADD COLUMN eval_details TEXT")  # JSON per test example (encrypted)
 
         # Phase 4: Assembly Line canvases. `data` holds the boxes and their positions as JSON text.
         conn.execute(

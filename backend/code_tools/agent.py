@@ -53,7 +53,8 @@ RULES
 - write_file must contain the WHOLE file, not just the changed lines, and no ``` fences.
 - Before changing an existing file you haven't seen, read_file it and STOP. The contents come back in the next message.
 - The user must approve every write_file and run_command. You'll get the results after they decide.
-- Commands run in the project folder, stop after 2 minutes, and can't receive keyboard input. Don't start servers that run forever.
+- Commands run in the project folder, have time and memory limits, and can't receive keyboard input. Don't start servers that run forever.
+- Commands can only reach approved websites (package sites like pypi.org, registry.npmjs.org, github.com). Other sites are blocked.
 - When the task is finished, reply with a short summary and NO action tags.
 - {security_rule}
 

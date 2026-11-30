@@ -9,6 +9,8 @@
     - turn Safe mode on/off (no commands, no internet, no plugins)
     - set the Assembly Line limits (max AI steps and minutes per run)
     - privacy: auto-delete old chats, and "Delete all data"
+    - command safety: time/memory/CPU limits, Docker, and the network allowlist
+    - Security check: look for known security holes in Lemur's libraries
 */
 import { useEffect, useState } from "react";
 import { CheckCircle2, XCircle, KeyRound, RefreshCw, ShieldAlert, LogOut, Archive, RotateCcw, FolderOpen, ShieldCheck, Trash2 } from "lucide-react";
@@ -17,6 +19,7 @@ import {
   getSettings, listModels, updateSettings, getAuthStatus, logout, changePassword, setNetworkAccess,
   listBackups, createBackup, restoreBackup, revealBackups, getSafeMode, setSafeMode,
   getPrivacy, setAutoDelete, deleteAllData, showRecoveryKey, importRecoveryKey,
+  getCommandSafety, setCommandSafety, getSecurityCheck, runSecurityCheck,
 } from "../api.js";
 
 export default function SettingsPage() {
@@ -141,6 +144,8 @@ export default function SettingsPage() {
 
         <SafeModeCard />
         <LimitsCard />
+        <CommandSafetyCard />
+        <SecurityCheckCard />
         <SecurityCard />
         <BackupCard />
         <PrivacyCard />
@@ -711,5 +716,178 @@ function EncryptionSection({ privacy, onChanged }) {
       )}
       {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
     </div>
+  );
+}
+
+// ---- Command safety: limits, isolation, network allowlist -------------------------------
+function CommandSafetyCard() {
+  const [cs, setCs] = useState(null);
+  const [form, setForm] = useState(null);
+  const [msg, setMsg] = useState({ text: "", ok: true });
+
+  const load = () =>
+    getCommandSafety().then((c) => {
+      setCs(c);
+      setForm({ ...c, allowlistText: c.allowlist.join("\n") });
+    });
+  useEffect(() => {
+    load();
+  }, []);
+
+  async function save() {
+    try {
+      const c = await setCommandSafety({
+        cmd_timeout: Number(form.cmd_timeout),
+        cmd_max_memory_mb: Number(form.cmd_max_memory_mb),
+        cmd_max_cpu_seconds: Number(form.cmd_max_cpu_seconds),
+        isolation: form.isolation,
+        docker_image: form.docker_image,
+        network_mode: form.network_mode,
+        allowlist: form.allowlistText.split(/\s+/).filter(Boolean),
+      });
+      setCs(c);
+      setForm({ ...c, allowlistText: c.allowlist.join("\n") });
+      setMsg({ text: "Saved. Applies to the next command.", ok: true });
+    } catch (e) {
+      setMsg({ text: e.message, ok: false });
+    }
+  }
+
+  if (!form) return null;
+  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+  const num = "w-24 rounded-lg border border-zinc-200 bg-zinc-50 px-2 py-1.5 outline-none";
+  return (
+    <Card title="Command safety" subtitle="Rules for every terminal command in Code Builder, whether you or the AI runs it.">
+      <div className="space-y-4 text-sm text-zinc-800">
+        <div className="flex flex-wrap gap-4">
+          <label className="flex items-center gap-2">Max time <input type="number" value={form.cmd_timeout} onChange={set("cmd_timeout")} className={num} /> sec</label>
+          <label className="flex items-center gap-2">Max memory <input type="number" value={form.cmd_max_memory_mb} onChange={set("cmd_max_memory_mb")} className={num} /> MB</label>
+          <label className="flex items-center gap-2">Max CPU <input type="number" value={form.cmd_max_cpu_seconds} onChange={set("cmd_max_cpu_seconds")} className={num} /> sec</label>
+        </div>
+
+        <div>
+          <p className="mb-1 font-medium">Where commands run</p>
+          <label className="flex items-start gap-2">
+            <input type="radio" checked={form.isolation === "sandbox"} onChange={() => setForm({ ...form, isolation: "sandbox" })} className="mt-1 accent-orange-500" />
+            <span>Folder sandbox (default): macOS blocks writing anywhere outside the project folder.</span>
+          </label>
+          <label className="flex items-start gap-2">
+            <input type="radio" checked={form.isolation === "docker"} onChange={() => setForm({ ...form, isolation: "docker" })} className="mt-1 accent-orange-500" />
+            <span>
+              Docker container: a throwaway mini-computer that only sees the project folder.
+              <span className={`block text-xs ${cs.docker.ready ? "text-emerald-700" : "text-amber-700"}`}>
+                {cs.docker.ready
+                  ? "Docker is running."
+                  : cs.docker.installed
+                    ? "Docker is installed but not running. Until it runs, commands use the folder sandbox (with a warning)."
+                    : "Docker isn't installed (docker.com). Until it is, commands use the folder sandbox (with a warning)."}
+              </span>
+            </span>
+          </label>
+          {form.isolation === "docker" && (
+            <label className="ml-6 mt-1 flex items-center gap-2 text-xs">
+              Image <input value={form.docker_image} onChange={set("docker_image")} className="w-56 rounded-lg border border-zinc-200 bg-zinc-50 px-2 py-1 font-mono outline-none" />
+              <span className="text-zinc-500">(the software inside the container)</span>
+            </label>
+          )}
+        </div>
+
+        <div>
+          <p className="mb-1 font-medium">Internet for commands</p>
+          <select value={form.network_mode} onChange={set("network_mode")} className="rounded-lg border border-zinc-200 bg-zinc-50 px-2 py-1.5">
+            <option value="allowlist">Only these websites (recommended)</option>
+            <option value="off">Off (nothing online)</option>
+            <option value="open">Open (any website)</option>
+          </select>
+          {form.network_mode === "allowlist" && (
+            <>
+              <textarea
+                value={form.allowlistText}
+                onChange={set("allowlistText")}
+                rows={5}
+                className="mt-2 w-full rounded-lg border border-zinc-200 bg-zinc-50 p-2 font-mono text-xs outline-none"
+              />
+              <p className="text-xs text-zinc-500">One website per line. Sub-sites count (github.com also allows api.github.com). Only secure https:// connections are allowed.</p>
+            </>
+          )}
+          {form.isolation === "docker" && form.network_mode !== "open" && (
+            <p className="mt-1 text-xs text-amber-700">In Docker mode the allowlist can't be applied, so containers get no internet at all unless you choose Open.</p>
+          )}
+        </div>
+
+        <div className="flex items-center gap-3">
+          <button onClick={save} className="rounded-lg bg-orange-500 px-4 py-2 font-medium text-white hover:bg-orange-600">
+            Save
+          </button>
+          {msg.text && <span className={`text-xs ${msg.ok ? "text-emerald-600" : "text-red-600"}`}>{msg.text}</span>}
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+// ---- Security check: known security holes in Lemur's own libraries ----------------------------
+function SecurityCheckCard() {
+  const [last, setLast] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    getSecurityCheck().then((r) => setLast(r.last));
+  }, []);
+
+  async function run() {
+    setBusy(true);
+    setError("");
+    try {
+      setLast(await runSecurityCheck());
+    } catch (e) {
+      setError(e.message);
+    }
+    setBusy(false);
+  }
+
+  const part = (title, r) =>
+    r && (
+      <div className="mt-3">
+        <p className="text-sm font-medium text-zinc-800">
+          {title}:{" "}
+          {!r.ok ? (
+            <span className="text-amber-700">couldn't check ({r.error})</span>
+          ) : r.issues.length ? (
+            <span className="text-red-700">{r.issues.length} known issue(s)</span>
+          ) : (
+            <span className="text-emerald-700">no known issues ({r.checked} libraries checked)</span>
+          )}
+        </p>
+        {r.issues.map((i, n) => (
+          <div key={n} className="mt-1 rounded-md bg-zinc-50 p-2 text-xs text-zinc-700">
+            <b>{i.package}</b> {i.version} {i.severity && <span className="rounded bg-amber-100 px-1 text-amber-800">{i.severity}</span>} · fix: {i.fix}
+            {i.summary && <span className="block text-zinc-500">{i.summary}</span>}
+          </div>
+        ))}
+        {r.issues.length > 0 && (
+          <p className="mt-1 text-xs text-zinc-500">
+            To update, run in Terminal from Lemur's folder: <code className="rounded bg-zinc-200 px-1">{r.how_to_fix}</code>
+          </p>
+        )}
+      </div>
+    );
+
+  return (
+    <Card
+      title="Security check"
+      subtitle="Asks official databases whether any library Lemur is built from has a known security hole. Sends only library names and versions, never your data. Changes nothing."
+    >
+      <div className="flex items-center gap-3">
+        <button onClick={run} disabled={busy} className="flex items-center gap-1.5 rounded-lg bg-zinc-950 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-800 disabled:opacity-50">
+          <ShieldCheck size={14} /> {busy ? "Checking… (up to a minute)" : "Run security check"}
+        </button>
+        {last && <span className="text-xs text-zinc-500">Last run {new Date(last.ran_at * 1000).toLocaleString()}</span>}
+      </div>
+      {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
+      {part("Python libraries (pip-audit)", last?.python)}
+      {part("Website libraries (npm audit)", last?.javascript)}
+    </Card>
   );
 }

@@ -24,6 +24,7 @@ from fastapi.staticfiles import StaticFiles
 
 import database
 import encryption
+import net_proxy
 import privacy
 import secrets_store
 import security
@@ -65,6 +66,7 @@ app.include_router(train.router)
 async def start_background_jobs():
     """Things that run quietly while Lemur is open."""
     asyncio.create_task(privacy.auto_delete_loop())  # delete old chats, if you turned that on
+    await net_proxy.start()  # the network allowlist gatekeeper for Code Builder commands
 
 
 @app.get("/api/health")

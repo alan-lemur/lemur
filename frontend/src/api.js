@@ -101,6 +101,12 @@ export const importRecoveryKey = (key) => request("POST", "/api/encryption/impor
 export const deleteAllData = (password, confirm, alsoBackups) =>
   request("POST", "/api/delete-all", { password, confirm, also_backups: alsoBackups });
 
+// ---- Command safety + Security check (backend/code_tools/sandbox.py, net_proxy.py, security_check.py)
+export const getCommandSafety = () => request("GET", "/api/command-safety");
+export const setCommandSafety = (changes) => request("PUT", "/api/command-safety", changes);
+export const getSecurityCheck = () => request("GET", "/api/security-check");
+export const runSecurityCheck = () => request("POST", "/api/security-check");
+
 // ---- Settings & models ---------------------------------------------------
 export const getSettings = () => request("GET", "/api/settings");
 export const updateSettings = (changes) => request("PUT", "/api/settings", changes);
