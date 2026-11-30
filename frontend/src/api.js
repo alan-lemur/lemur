@@ -126,6 +126,10 @@ export const setCommandSafety = (changes) => request("PUT", "/api/command-safety
 export const getSecurityCheck = () => request("GET", "/api/security-check");
 export const runSecurityCheck = () => request("POST", "/api/security-check");
 
+// ---- Home page --------------------------------------------------------------
+export const getHome = () => request("GET", "/api/home");
+export const setHomeName = (name) => request("PUT", "/api/home/name", { name });
+
 // ---- Settings & models ---------------------------------------------------
 export const getSettings = () => request("GET", "/api/settings");
 export const updateSettings = (changes) => request("PUT", "/api/settings", changes);

@@ -13,10 +13,11 @@
   At the bottom: a red EMERGENCY STOP button (same as pressing ⌘ + .), which
   stops everything running, and a shield that shows when Safe mode is on.
 */
-import { MessageSquare, Code2, Workflow, GraduationCap, Settings, ScrollText, OctagonX, ShieldCheck } from "lucide-react";
+import { House, MessageSquare, Code2, Workflow, GraduationCap, Settings, ScrollText, OctagonX, ShieldCheck } from "lucide-react";
 import LemurLogo from "./LemurLogo.jsx";
 
 const SECTIONS = [
+  { id: "home", label: "Home", icon: House },
   { id: "chat", label: "Chat", icon: MessageSquare },
   { id: "code", label: "Code Builder", icon: Code2 },
   { id: "canvas", label: "Assembly Line", icon: Workflow },

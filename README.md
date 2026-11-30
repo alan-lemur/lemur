@@ -9,6 +9,7 @@ It has four sections, all sharing the same AI "brain":
 
 | Section | What it's for |
 |---|---|
+| 🏠 **Home** | Where Lemur opens: a greeting, a summary of your chats, your usage over the last 12 weeks (local vs. cloud), and the latest Assembly Line results. |
 | 💬 **Chat** | A normal AI chat, like Claude.ai. A **Context** panel on the right holds files the AI can read. |
 | 🧑‍💻 **Code Builder** | Point it at a project folder. The AI reads, writes and runs code there, but **only after you approve every change and command**. |
 | 🔗 **Assembly Line** | A canvas of Chat and Code boxes. Connect them with lines, press **Run**, and each box's result flows into the next. |
@@ -135,6 +136,17 @@ The bar on the far left switches sections. **Settings** (the ⚙ gear at the bot
 - **Claude (optional, cloud)**: paste an Anthropic API key (from **https://console.anthropic.com**) to also use Claude models. Messages sent to Claude **leave your computer and cost money**. The key is locked in your **Mac's Keychain** (look for "Lemur: Claude API key" in the Keychain Access app), never in Lemur's files, backups, or logs. Below the key you can set a **daily spending limit** (default $2; warning at 80%, Claude pauses at 100%) and choose whether to **hide private details** (on by default).
 
 The same model menu also sits at the top-right of every chat.
+
+### 🏠 Home
+
+Lemur opens here.
+- **Greeting**: click **+ add your name** (or the ✏️ next to it later) so it says "Good morning, *you*".
+- **Summary tiles**: chats, messages in the last 7 days, projects and pinned chats, Code Builder projects and Assembly Line canvases.
+- **Pick up where you left off**: your pinned chats, then your most recent ones. Click one to open it.
+- **Usage, last 12 weeks**: messages you sent each week, orange for local and blue for Claude. Hover a bar for the numbers (and the Claude cost), or use the table button to see them as a table.
+- **Automation updates**: the latest Assembly Line runs and how they ended (done, stopped, or error).
+
+Everything on Home is counted from Lemur's own data on your Mac. No AI is used, so it opens instantly.
 
 ### 💬 Chat
 
