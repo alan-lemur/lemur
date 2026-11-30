@@ -18,6 +18,20 @@ export default function ModelPicker() {
     listModels().then(setModels).catch(() => {});
   }, []);
 
+  // Ollama can still be starting when Lemur opens, so the first list may come back empty.
+  // Until local models show up, ask again every few seconds (and whenever you come back to the window).
+  const hasLocal = (models?.ollama?.models || []).length > 0;
+  useEffect(() => {
+    if (hasLocal) return;
+    const refresh = () => listModels().then(setModels).catch(() => {});
+    const timer = setInterval(refresh, 4000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [hasLocal]);
+
   if (!settings) return null;
 
   // The dropdown's value combines provider and model, e.g. "ollama|qwen2.5-coder:7b".
