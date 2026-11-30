@@ -16,6 +16,7 @@ import shutil
 from pathlib import Path
 
 import database
+import untrusted
 
 FILES_DIR = database.DATA_DIR / "files"
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024  # 20 MB per file
@@ -118,7 +119,8 @@ def build_context(conv_id: str, max_chars: int) -> tuple[str, list[str]]:
             text = text[: max(remaining, 0)] + "\n[... file cut off here: too long for the model's memory ...]"
             warnings.append(f"'{f['name']}' was too long, so the AI only sees the beginning of it.")
         remaining -= len(text)
-        parts.append(f'<file name="{f["name"]}">\n{text}\n</file>')
+        # Wrapped as untrusted: a file can contain sneaky instructions (see untrusted.py).
+        parts.append(untrusted.wrap(f"file {f['name']}", f'<file name="{f["name"]}">\n{text}\n</file>'))
 
     header = (
         "The user has shared these files with you. They are shown in the Context panel. "

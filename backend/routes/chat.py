@@ -24,6 +24,7 @@ from pydantic import BaseModel
 import ai_files
 import chain
 import database
+import untrusted
 import file_store
 import providers
 
@@ -37,7 +38,8 @@ SYSTEM_PROMPT = (
     "When you write a COMPLETE file the user should keep, put the file name after the language "
     "on the opening fence, like this:\n"
     "```python hello.py\nprint('hi')\n```\n"
-    "Files written that way are saved automatically. For short examples, leave the file name off."
+    "Files written that way are saved automatically. For short examples, leave the file name off.\n\n"
+    + untrusted.RULE
 )
 
 

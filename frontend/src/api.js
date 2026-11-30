@@ -113,7 +113,11 @@ export async function streamNdjson(url, body, onEvent, signal) {
     } catch {
       /* plain text */
     }
-    throw new Error(detail);
+    // Some errors carry extra info (e.g. "needs confirmation" + reasons). Keep it on err.detail.
+    const err = new Error(typeof detail === "string" ? detail : detail?.summary || JSON.stringify(detail));
+    err.status = res.status;
+    err.detail = detail;
+    throw err;
   }
 
   const reader = res.body.getReader();
@@ -159,10 +163,11 @@ export const sendCodeMessage = (id, conversationId, content, openFile, onEvent, 
   );
 export const continueCodeAgent = (id, conversationId, openFile, onEvent, signal) =>
   streamNdjson(`/api/code/projects/${id}/continue`, { open_file: openFile, conversation_id: conversationId }, onEvent, signal);
-export const decideAction = (actionId, approve, onEvent) =>
-  streamNdjson(`/api/code/actions/${actionId}/decide`, { approve }, onEvent);
-export const runTerminalCommand = (id, command, onEvent) =>
-  streamNdjson(`/api/code/projects/${id}/terminal`, { command }, onEvent);
+// confirmHighRisk: true only after you ticked "I understand" on a red (high-risk) card.
+export const decideAction = (actionId, approve, onEvent, confirmHighRisk = false) =>
+  streamNdjson(`/api/code/actions/${actionId}/decide`, { approve, confirm_high_risk: confirmHighRisk }, onEvent);
+export const runTerminalCommand = (id, command, onEvent, confirmHighRisk = false) =>
+  streamNdjson(`/api/code/projects/${id}/terminal`, { command, confirm_high_risk: confirmHighRisk }, onEvent);
 
 // ---- Assembly Line (canvases) ------------------------------------------------
 export const listCanvases = () => request("GET", "/api/canvases");

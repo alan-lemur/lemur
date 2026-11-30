@@ -38,6 +38,7 @@ import database
 from code_tools import agent
 from code_tools import project as proj
 from code_tools import sandbox
+from code_tools.risk import assess, assess_command
 from code_tools.sandbox import SafetyError
 
 router = APIRouter(prefix="/api/code", tags=["code"])
@@ -62,9 +63,13 @@ class ContinueBody(BaseModel):
 
 class Decision(BaseModel):
     approve: bool
+    # High-risk actions (see code_tools/risk.py) also need this: it's set when you tick
+    # "I understand" on the red card. Without it, the approval is refused.
+    confirm_high_risk: bool = False
 
 class TerminalCommand(BaseModel):
     command: str
+    confirm_high_risk: bool = False  # your own commands get the same blocklist check
 
 
 # ---- Helpers ----------------------------------------------------------------
@@ -247,6 +252,13 @@ async def decide(action_id: str, body: Decision):
         raise HTTPException(400, "This action's project is no longer open.")
     _, root = _project_and_root(project["id"])
 
+    # The blocklist: high-risk actions are never approved by a plain click (or "Approve all").
+    risk = assess(a)
+    if body.approve and risk["level"] == "high" and not body.confirm_high_risk:
+        raise HTTPException(
+            409, "This is a high-risk action (" + ", ".join(risk["reasons"]) + "). Tick \"I understand\" on its card to approve it."
+        )
+
     async def stream():
         if not body.approve:
             database.update_action(a["id"], status="rejected")
@@ -286,6 +298,10 @@ async def decide(action_id: str, body: Decision):
 @router.post("/projects/{project_id}/terminal")
 async def terminal(project_id: str, body: TerminalCommand):
     p, root = _project_and_root(project_id)
+    risk = assess_command(body.command)
+    if risk["level"] == "high" and not body.confirm_high_risk:
+        # 409 = "conflict": the page asks you to confirm, then sends it again.
+        raise HTTPException(409, {"needs_confirmation": True, "reasons": risk["reasons"], "summary": risk["summary"]})
 
     async def stream():
         yield _event(type="command_start", command=body.command, source="you")

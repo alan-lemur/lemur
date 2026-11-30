@@ -53,12 +53,24 @@ export default function TerminalPanel({ projectId, terminal, onCommandDone }) {
     const command = input.trim();
     if (!command || terminal.running) return;
     setInput("");
+    const onEvent = (event) => {
+      if (event.type === "command_start") terminal.start(event.command, "you");
+      else if (event.type === "output") terminal.append(event.text);
+      else if (event.type === "command_end") terminal.end(event.exit_code);
+    };
     try {
-      await runTerminalCommand(projectId, command, (event) => {
-        if (event.type === "command_start") terminal.start(event.command, "you");
-        else if (event.type === "output") terminal.append(event.text);
-        else if (event.type === "command_end") terminal.end(event.exit_code);
-      });
+      try {
+        await runTerminalCommand(projectId, command, onEvent);
+      } catch (e) {
+        // Blocklisted command (backend/code_tools/risk.py): ask before running it.
+        if (!e.detail?.needs_confirmation) throw e;
+        const ok = window.confirm(
+          `⚠️ High-risk command:\n\n${command}\n\nWhat it does: ${e.detail.summary}\n` +
+            `Why it's flagged: it ${e.detail.reasons.join(", and ")}.\n\nRun it anyway?`
+        );
+        if (!ok) return;
+        await runTerminalCommand(projectId, command, onEvent, true);
+      }
     } catch (e) {
       terminal.start(command, "you");
       terminal.append(`Error: ${e.message}\n`);

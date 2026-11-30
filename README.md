@@ -201,6 +201,8 @@ Everything saves automatically. The menu at the top-left renames, switches, crea
   1. Every file path is checked, so `../`, absolute paths like `/etc/…`, `~`, and shortcuts (symlinks) pointing outside are refused.
   2. Every command runs inside a **macOS sandbox** that blocks writing anywhere outside the project folder. The only exceptions are temporary folders and the npm/pip download caches. This applies even if you approve a bad command.
   3. Commands stop after **2 minutes** and can't wait for keyboard input.
+- **Risky actions are shown in red.** Each approval card says in plain English what it will do. Deleting files, `sudo`, `chmod`, touching secrets (like `~/.ssh`) or system folders, sending data off your Mac, and "download and run" commands are high-risk: their **Approve** button stays locked until you tick **"I understand"**, and **Approve all** skips them. Commands you type in the terminal yourself get the same check.
+- **Outside content is labeled "untrusted."** Files, command output, and other AI steps are wrapped in `<untrusted_data>` markers, and the AI is told never to follow instructions found inside them. (A model can still be fooled, which is why your approvals stay in charge.)
 - **Nothing changes without your click.** Every file change shows a before/after diff and every command is shown in full, and both wait for **Approve**. This also applies in the middle of an Assembly Line run.
 - **Folders that are too broad are refused**: your whole home folder, Desktop, Documents, Downloads, and any folder that contains this app itself.
 

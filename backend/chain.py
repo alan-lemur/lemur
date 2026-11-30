@@ -32,6 +32,7 @@ import time
 from contextlib import aclosing  # makes sure a stream we stop early gets cleaned up
 
 import database
+import untrusted
 import file_store
 from code_tools import agent
 from code_tools import project as proj
@@ -99,13 +100,16 @@ def build_prompt(instruction: str, inputs: list[dict], kind: str) -> str:
         send_msg = inp["send"] in ("both", "message")
         send_files = inp["send"] in ("both", "files")
         if send_msg and inp["message"]:
-            parts.append(f'--- Result from the box "{inp["from"]}" ---\n{inp["message"].strip()}')
+            # Another AI's answer counts as outside content too (it may have read a bad file).
+            parts.append(f'--- Result from the box "{inp["from"]}" ---\n' + untrusted.wrap(f'box {inp["from"]}', inp["message"].strip()))
         if send_files and inp["files"]:
             names = ", ".join(f["name"] for f in inp["files"])
             if kind == "chat":
                 parts.append(f'(The files from "{inp["from"]}" were added to your Context panel: {names})')
             else:
-                blocks = "\n".join(f'<file path="{f["name"]}">\n{f["content"]}\n</file>' for f in inp["files"])
+                blocks = "\n".join(
+                    untrusted.wrap(f'file {f["name"]}', f'<file path="{f["name"]}">\n{f["content"]}\n</file>') for f in inp["files"]
+                )
                 parts.append(
                     f'--- Files from the box "{inp["from"]}" ---\n'
                     "These files are NOT in the project yet. Use write_file if they should be saved.\n" + blocks

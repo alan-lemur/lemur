@@ -78,6 +78,7 @@ export default function AgentChat({ project, conversationId, openFile, onNewChat
   }, [runActive, project.id, conversationId, deciding]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pending = actions.filter((a) => a.status === "pending");
+  const highRiskCount = pending.filter((a) => a.risk?.level === "high").length;
 
   // ---- Handling what streams back from the agent --------------------------------
   function handleAgentEvent(event) {
@@ -130,17 +131,22 @@ export default function AgentChat({ project, conversationId, openFile, onNewChat
   }
 
   // ---- You approve or reject an action -------------------------------------------
-  async function decide(action, approve) {
+  async function decide(action, approve, confirmHighRisk = false) {
     setDeciding(action.id);
     setError(null);
     let updated = null;
     try {
-      await decideAction(action.id, approve, (event) => {
-        if (event.type === "command_start") terminal.start(event.command, "AI");
-        else if (event.type === "output") terminal.append(event.text);
-        else if (event.type === "command_end") terminal.end(event.exit_code);
-        else if (event.type === "action") updated = event.action;
-      });
+      await decideAction(
+        action.id,
+        approve,
+        (event) => {
+          if (event.type === "command_start") terminal.start(event.command, "AI");
+          else if (event.type === "output") terminal.append(event.text);
+          else if (event.type === "command_end") terminal.end(event.exit_code);
+          else if (event.type === "action") updated = event.action;
+        },
+        confirmHighRisk
+      );
     } catch (e) {
       setError(e.message);
     }
@@ -162,9 +168,10 @@ export default function AgentChat({ project, conversationId, openFile, onNewChat
   }
 
   async function approveAll() {
-    // Decide one at a time, in order. `decide` continues the AI after the last one.
+    // Decide one at a time, in order. High-risk (red) actions are SKIPPED: they always
+    // need their own "I understand" + Approve click.
     let list = actions;
-    for (const a of list.filter((x) => x.status === "pending")) {
+    for (const a of list.filter((x) => x.status === "pending" && x.risk?.level !== "high")) {
       setDeciding(a.id);
       let updated = null;
       await decideAction(a.id, true, (event) => {
@@ -230,14 +237,17 @@ export default function AgentChat({ project, conversationId, openFile, onNewChat
       {/* "Approve all" bar when several things are waiting */}
       {pending.length > 1 && !streaming && (
         <div className="flex shrink-0 items-center justify-between border-t border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-          <span>{pending.length} changes waiting for you</span>
-          <button
+          <span>
+            {pending.length} changes waiting for you
+            {highRiskCount > 0 && <span className="text-red-700"> ({highRiskCount} high-risk: approve those one by one)</span>}
+          </span>
+          {pending.length > highRiskCount && <button
             disabled={!!deciding}
             onClick={approveAll}
             className="flex items-center gap-1 rounded-md bg-emerald-600 px-2.5 py-1 font-medium text-white hover:bg-emerald-500 disabled:opacity-50"
           >
-            <CheckCheck size={13} /> Approve all
-          </button>
+            <CheckCheck size={13} /> {highRiskCount > 0 ? "Approve the others" : "Approve all"}
+          </button>}
         </div>
       )}
 

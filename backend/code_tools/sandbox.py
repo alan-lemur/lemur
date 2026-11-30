@@ -16,7 +16,6 @@ The SAFETY LOCK for the Code Builder. Two jobs:
 
 import asyncio
 import os
-import re
 import signal
 from pathlib import Path
 
@@ -101,19 +100,7 @@ def _sandbox_profile(root: Path) -> str:
     return f"(version 1)(allow default)(deny file-write*)(allow file-write* {allowed})"
 
 
-# Words that deserve a warning badge on the approval card (we still let YOU decide).
-RISKY_PATTERNS = [
-    (r"\bsudo\b", "uses sudo (administrator powers)"),
-    (r"\brm\s+-[a-z]*r", "deletes folders (rm -r)"),
-    (r"(^|\s)~|\$HOME", "mentions your home folder"),
-    (r"\.\./", "mentions a parent folder (../)"),
-    (r"\bcurl\b.*\|\s*(ba|z)?sh", "downloads and runs a script"),
-    (r"\bgit\s+push\b", "pushes code to the internet"),
-]
-
-
-def command_warnings(command: str) -> list[str]:
-    return [why for pattern, why in RISKY_PATTERNS if re.search(pattern, command)]
+# (The list of risky commands that need extra confirmation lives in risk.py.)
 
 
 # Commands currently running, by project id, so the Stop button can end them.

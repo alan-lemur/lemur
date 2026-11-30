@@ -21,10 +21,12 @@ import re
 from pathlib import Path
 
 import database
+import untrusted
 import providers
 
 from . import project as proj
-from .sandbox import SafetyError, command_warnings
+from .risk import assess
+from .sandbox import SafetyError
 
 MAX_AUTO_STEPS = 6  # max times in a row the AI can read files and keep going on its own
 
@@ -51,6 +53,7 @@ RULES
 - The user must approve every write_file and run_command. You'll get the results after they decide.
 - Commands run in the project folder, stop after 2 minutes, and can't receive keyboard input. Don't start servers that run forever.
 - When the task is finished, reply with a short summary and NO action tags.
+- {security_rule}
 
 EXAMPLE
 User: make a hello world script
@@ -74,10 +77,15 @@ def build_system_prompt(project: dict, root: Path, open_file: str | None) -> str
             content = proj.read_file(root, open_file)
             if len(content) > 12_000:
                 content = content[:12_000] + "\n[... cut off ...]"
-            open_text = f'\nThe user currently has this file open in the editor:\n<file path="{open_file}">\n{content}\n</file>'
+            open_text = "\nThe user currently has this file open in the editor:\n" + untrusted.wrap(
+                f"file {open_file}", f'<file path="{open_file}">\n{content}\n</file>'
+            )
         except (ValueError, SafetyError):
             pass
-    return SYSTEM_TEMPLATE.format(name=project["name"], files=file_text, open_file=open_text)
+    return SYSTEM_TEMPLATE.format(
+        name=project["name"], files=file_text, open_file=open_text,
+        security_rule=untrusted.RULE,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -173,9 +181,9 @@ def describe_result(a: dict) -> str:
     if a["type"] == "read_file":
         if a["status"] == "error":
             return f'[read_file {a["path"]}] ERROR: {a["output"]}'
-        return f'[read_file {a["path"]}]\n<file path="{a["path"]}">\n{a["output"]}\n</file>'
+        return f'[read_file {a["path"]}]\n' + untrusted.wrap(f'file {a["path"]}', f'<file path="{a["path"]}">\n{a["output"]}\n</file>')
     if a["type"] == "list_files":
-        return f'[list_files {a["path"]}]\n{a["output"]}'
+        return f'[list_files {a["path"]}]\n' + untrusted.wrap("folder listing", a["output"])
     if a["type"] == "write_file":
         if a["status"] == "approved":
             return f'[write_file {a["path"]}] The user APPROVED. File saved.'
@@ -187,7 +195,7 @@ def describe_result(a: dict) -> str:
             return f'[run_command `{a["command"]}`] The user REJECTED this command. It did NOT run.'
         if a["status"] == "error" and a["exit_code"] is None:
             return f'[run_command `{a["command"]}`] ERROR: {a["output"]}'
-        return f'[run_command `{a["command"]}`] exit code {a["exit_code"]}\n```\n{_tail(a["output"])}\n```'
+        return f'[run_command `{a["command"]}`] exit code {a["exit_code"]}\n' + untrusted.wrap("command output", _tail(a["output"]))
     return ""
 
 
@@ -262,10 +270,11 @@ def create_actions(conv_id: str, message_id: str, root: Path, parsed: list[dict]
 
 
 def with_extras(a: dict) -> dict:
-    """Add display-only info (like safety warnings for commands) before sending to the browser."""
+    """Add display-only info before sending to the browser: how risky the action is
+    (low / medium / high), why, and a plain-English summary of what it will do (risk.py)."""
     a = dict(a)
-    if a["type"] == "run_command" and a["command"]:
-        a["warnings"] = command_warnings(a["command"])
+    a["risk"] = assess(a)
+    a["warnings"] = a["risk"]["reasons"]
     return a
 
 
