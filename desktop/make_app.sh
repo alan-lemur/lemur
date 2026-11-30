@@ -75,14 +75,23 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
-# The program inside the app. Apps opened from Finder don't get your Terminal's
-# settings, so it sets PATH itself and uses full paths to everything.
-cat > "$APP/Contents/MacOS/Lemur" <<SCRIPT
+# The program inside the app: a tiny compiled launcher (desktop/lemur_launcher.c) that
+# starts launcher.py. It must be a real program, not a script, or macOS 26 hides
+# Lemur's menu-bar icon. Without a C compiler, fall back to a script (no menu-bar icon).
+if command -v clang >/dev/null 2>&1 && clang -O2 \
+     -DPYTHON="\"$ROOT/backend/.venv/bin/python\"" \
+     -DLAUNCHER="\"$ROOT/desktop/launcher.py\"" \
+     -o "$APP/Contents/MacOS/Lemur" desktop/lemur_launcher.c; then
+  codesign --force -s - "$APP" >/dev/null 2>&1 || true  # a free local signature
+else
+  echo "   (No C compiler found, so Lemur's menu-bar icon may not show. Fix: xcode-select --install)"
+  cat > "$APP/Contents/MacOS/Lemur" <<SCRIPT
 #!/bin/bash
 export PATH="\$HOME/.local/bin:/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 exec "$ROOT/backend/.venv/bin/python" "$ROOT/desktop/launcher.py"
 SCRIPT
-chmod +x "$APP/Contents/MacOS/Lemur"
+  chmod +x "$APP/Contents/MacOS/Lemur"
+fi
 
 # Tell Finder and the Dock about the new app (and its icon) right away.
 touch "$APP"
