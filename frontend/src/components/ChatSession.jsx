@@ -8,6 +8,8 @@
   Props:
     conversationId        - which chat to show (or null for a brand-new, empty one)
     onConversationCreated - called with the new id when a new chat gets saved
+    newChatPlace          - optional { chat_project_id, folder_id } for a new chat started inside a project
+    project               - optional { id, name }: the chat project this chat is in (its files show in the Context panel)
                             (when you send its first message or upload its first file)
     onActivity            - called after messages change, so the chat list can refresh
 */
@@ -25,12 +27,14 @@ import {
   deleteFile,
   getConversation,
   listFiles,
+  listProjectFiles,
   setFileInContext,
   streamMessage,
   uploadFiles,
+  uploadProjectFiles,
 } from "../api.js";
 
-export default function ChatSession({ conversationId, onConversationCreated, onActivity }) {
+export default function ChatSession({ conversationId, onConversationCreated, onActivity, newChatPlace, project }) {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
   const [streaming, setStreaming] = useState(false);
@@ -39,6 +43,7 @@ export default function ChatSession({ conversationId, onConversationCreated, onA
 
   // Context panel state
   const [files, setFiles] = useState([]);
+  const [projectFiles, setProjectFiles] = useState([]); // the chat project's shared files
   const [panelOpen, setPanelOpen] = useState(() => localStorage.getItem("contextPanel") !== "closed");
   const [previewFile, setPreviewFile] = useState(null);
   const [highlightIds, setHighlightIds] = useState([]); // briefly glow files that just changed
@@ -75,6 +80,12 @@ export default function ChatSession({ conversationId, onConversationCreated, onA
     };
   }, [conversationId]);
 
+  // Load the project's shared files whenever the chat's project changes.
+  useEffect(() => {
+    setProjectFiles([]);
+    if (project?.id) listProjectFiles(project.id).then(setProjectFiles).catch(() => {});
+  }, [project?.id]);
+
   // Keep the newest message in view.
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
@@ -90,7 +101,7 @@ export default function ChatSession({ conversationId, onConversationCreated, onA
   // doesn't fetch the (still empty) chat and wipe what's on screen.
   async function ensureConversationId() {
     if (conversationId) return conversationId;
-    const id = (await createConversation()).id;
+    const id = (await createConversation(newChatPlace)).id; // newChatPlace: start inside a project/folder
     skipLoadRef.current = id;
     onConversationCreated?.(id);
     return id;
@@ -98,6 +109,7 @@ export default function ChatSession({ conversationId, onConversationCreated, onA
 
   async function refreshFiles(id = conversationId) {
     if (id) setFiles(await listFiles(id));
+    if (project?.id) setProjectFiles(await listProjectFiles(project.id));
   }
 
   // Make some files glow for a few seconds so you notice them.
@@ -125,13 +137,30 @@ export default function ChatSession({ conversationId, onConversationCreated, onA
     }
   }
 
+  // Upload into the PROJECT (every chat in it will see the files), not just this chat.
+  async function handleProjectUpload(fileList) {
+    const chosen = Array.from(fileList || []);
+    if (!chosen.length || !project?.id) return;
+    setError(null);
+    try {
+      const added = await uploadProjectFiles(project.id, chosen);
+      await refreshFiles();
+      flash(added.map((f) => f.id));
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+
   async function toggleFile(f) {
     await setFileInContext(f.id, !f.in_context);
     refreshFiles();
   }
 
   async function removeFile(f) {
-    if (!confirm(`Remove "${f.name}" from this chat?`)) return;
+    const question = f.project_id
+      ? `Remove "${f.name}" from the project "${project?.name}"? No chat in the project will see it anymore.`
+      : `Remove "${f.name}" from this chat?`;
+    if (!confirm(question)) return;
     await deleteFile(f.id);
     refreshFiles();
   }
@@ -274,7 +303,7 @@ export default function ChatSession({ conversationId, onConversationCreated, onA
                 // The question this reply answered (used by "Save as training example")
                 prompt={m.role === "assistant" ? messages[i - 1]?.content : null}
                 onOpenFile={setPreviewFile}
-                contextFiles={files}
+                contextFiles={[...files, ...projectFiles]}
               />
             ))}
             {warnings.map((w) => (
@@ -343,6 +372,9 @@ export default function ChatSession({ conversationId, onConversationCreated, onA
       {panelOpen && (
         <ContextPanel
           files={files}
+          project={project}
+          projectFiles={projectFiles}
+          onUploadProject={handleProjectUpload}
           highlightIds={highlightIds}
           onUpload={handleUpload}
           onToggle={toggleFile}

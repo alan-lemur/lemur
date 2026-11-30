@@ -9,6 +9,7 @@ It has four sections, all sharing the same AI "brain":
 
 | Section | What it's for |
 |---|---|
+| 🏠 **Home** | Where Lemur opens: a greeting, a summary of your chats, your usage over the last 12 weeks (local vs. cloud), and the latest Assembly Line results. |
 | 💬 **Chat** | A normal AI chat, like Claude.ai. A **Context** panel on the right holds files the AI can read. |
 | 🧑‍💻 **Code Builder** | Point it at a project folder. The AI reads, writes and runs code there, but **only after you approve every change and command**. |
 | 🔗 **Assembly Line** | A canvas of Chat and Code boxes. Connect them with lines, press **Run**, and each box's result flows into the next. |
@@ -110,7 +111,11 @@ To keep it in your Dock: while Lemur is open, right-click its lemur icon in the 
 
 **Open:** click Lemur in the Dock, or press **⌘ Space**, type `Lemur`, and press **Enter**. It starts Ollama for you if it isn't running. The first open after you've changed Lemur's code takes a couple of seconds longer, while it rebuilds.
 
-**Quit:** press **⌘Q** (or close the window). This also stops any command or training that was still running.
+**Close vs. quit:**
+- **Closing the window** (red button) keeps Lemur running in the **menu bar**: a lemur icon at the top right of your screen. Assembly Line runs, commands, and training keep going while the window is closed. Lemur also locks, so it asks for your password when you open it again.
+- **The menu-bar icon** has **Open Lemur**, **Emergency Stop**, and **Quit Lemur**. Opening Lemur.app again also brings the window back.
+- **⌘Q** (or **Quit Lemur**) really quits. This also stops any command or training that was still running.
+- Prefer closing to mean quitting? Turn off **Settings → Menu bar → Keep running in the menu bar**. You can also turn off the password-on-reopen there.
 
 ### Developer mode (optional)
 
@@ -136,10 +141,26 @@ The bar on the far left switches sections. **Settings** (the ⚙ gear at the bot
 
 The same model menu also sits at the top-right of every chat.
 
+### 🏠 Home
+
+Lemur opens here.
+- **Greeting**: click **+ add your name** (or the ✏️ next to it later) so it says "Good morning, *you*".
+- **Summary tiles**: chats, messages in the last 7 days, projects and pinned chats, Code Builder projects and Assembly Line canvases.
+- **Pick up where you left off**: your pinned chats, then your most recent ones. Click one to open it.
+- **Usage, last 12 weeks**: messages you sent each week, orange for local and blue for Claude. Hover a bar for the numbers (and the Claude cost), or use the table button to see them as a table.
+- **Automation updates**: the latest Assembly Line runs and how they ended (done, stopped, or error).
+
+Everything on Home is counted from Lemur's own data on your Mac. No AI is used, so it opens instantly.
+
 ### 💬 Chat
 
 - Type and press **Enter** to send. **Shift + Enter** makes a new line. **■** stops a reply.
 - **New chat** starts fresh. Hover a chat in the list to rename ✏️ or delete 🗑 it. Chats are saved automatically.
+- **Organize your chats.** Hover a chat for ⭐ **Pin** (pinned chats sit at the top), **Move** (into a project or folder), rename, and delete. You can also drag a chat onto a project or folder.
+  - **Projects** (💼 button next to New chat) group related chats. A project can hold **folders**, and its **+** starts a new chat inside it.
+  - **Project files**: open any chat in a project and use **Add files to the project** in the Context panel. Every chat in that project can read them (purple "project" tag), which is handy for notes or documents you use again and again. The 👁 eye turns one off for the whole project. If the AI rewrites a project file, its new version is saved to that chat only, so the shared copy stays as you left it.
+  - **Folders** (📁 button) can sit inside a project or on their own.
+  - Deleting a project or folder never deletes chats: they move up a level. Pinned chats are never auto-deleted.
 - **Context panel** (right side, toggle with ⇥):
   - **Add files**: use the 📎 paperclip, the **Add files** button, or drag files onto the chat. Text, code, Markdown, PDFs and images all work.
   - **Files the AI writes**: when the AI writes a complete file in a labeled code block (for example ```` ```python hello.py ````), it's saved here automatically.

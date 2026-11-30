@@ -13,22 +13,32 @@
     - click the trash  -> remove it from the chat entirely
 
   Whatever has its eye "open" is sent to the AI with every message.
+
+  If the chat is in a chat PROJECT, a second list shows the project's files
+  (purple "project" tag). Every chat in the project can read those, so they're
+  a good place for notes, instructions, or documents you use again and again.
 */
 import { useRef } from "react";
-import { Eye, EyeOff, FileText, FileImage, FileCode2, Trash2, Upload, PanelRightClose, Info } from "lucide-react";
+import { Briefcase, Eye, EyeOff, FileText, FileImage, FileCode2, Trash2, Upload, PanelRightClose, Info } from "lucide-react";
 
 const SOURCE_STYLES = {
   uploaded: "bg-sky-500/10 text-sky-700",
   created: "bg-emerald-500/10 text-emerald-700",
   edited: "bg-amber-500/10 text-amber-700",
   input: "bg-fuchsia-500/10 text-fuchsia-700",
+  project: "bg-violet-500/10 text-violet-700",
 };
 
-export default function ContextPanel({ files, highlightIds, onUpload, onToggle, onDelete, onPreview, onClose }) {
+export default function ContextPanel({
+  files, project, projectFiles = [], onUploadProject, highlightIds, onUpload, onToggle, onDelete, onPreview, onClose,
+}) {
   const inputRef = useRef(null);
+  const projectInputRef = useRef(null);
+  const rowProps = { highlightIds, onToggle, onDelete, onPreview };
 
   // A rough estimate of how much the AI has to read: ~4 characters per "token".
-  const inContext = files.filter((f) => f.in_context);
+  const allFiles = [...files, ...projectFiles];
+  const inContext = allFiles.filter((f) => f.in_context);
   const approxTokens = Math.round(inContext.reduce((sum, f) => sum + f.size, 0) / 4);
   const tooBig = approxTokens > 10000; // the local model's file budget (see backend/providers/ollama.py)
 
@@ -39,7 +49,7 @@ export default function ContextPanel({ files, highlightIds, onUpload, onToggle, 
         <div className="flex items-baseline gap-2">
           <h2 className="text-sm font-medium text-zinc-900">Context</h2>
           <span className="text-xs text-zinc-500">
-            {inContext.length}/{files.length} in use
+            {inContext.length}/{allFiles.length} in use
           </span>
         </div>
         <button onClick={onClose} title="Hide panel" className="rounded p-1 text-zinc-500 hover:bg-zinc-200 hover:text-zinc-800">
@@ -50,46 +60,42 @@ export default function ContextPanel({ files, highlightIds, onUpload, onToggle, 
       {/* File list */}
       <div className="flex-1 overflow-y-auto p-2">
         {files.length === 0 ? (
-          <div className="mt-6 px-3 text-center text-xs leading-relaxed text-zinc-500">
-            No files yet. Upload files (or drag them onto the chat) and the AI will be able to read them.
-            Files the AI writes will show up here too.
+          <div className={`${project ? "mt-2" : "mt-6"} px-3 text-center text-xs leading-relaxed text-zinc-500`}>
+            {project
+              ? "No files in this chat yet. Files added here are for this chat only."
+              : "No files yet. Upload files (or drag them onto the chat) and the AI will be able to read them. Files the AI writes will show up here too."}
           </div>
         ) : (
-          files.map((f) => (
-            <div
-              key={f.id}
-              className={`group mb-1 flex items-center gap-2 rounded-lg px-2 py-1.5 transition-colors ${
-                highlightIds.includes(f.id) ? "bg-orange-500/15 ring-1 ring-orange-500/40" : "hover:bg-zinc-100"
-              }`}
-            >
-              <FileIcon file={f} />
-              <button
-                onClick={() => onPreview(f)}
-                title={`Preview ${f.name}`}
-                className={`min-w-0 flex-1 text-left ${f.in_context ? "" : "opacity-40"}`}
-              >
-                <div className="truncate text-sm text-zinc-800">{f.name}</div>
-                <div className="flex items-center gap-1.5 text-[11px] text-zinc-500">
-                  <span className={`rounded px-1.5 ${SOURCE_STYLES[f.source] || ""}`}>{f.source}</span>
-                  <span>{formatSize(f.size)}</span>
-                </div>
-              </button>
-              <button
-                onClick={() => onToggle(f)}
-                title={f.in_context ? "AI can see this. Click to hide it from the AI" : "Hidden from AI. Click to include it"}
-                className={`rounded p-1 ${f.in_context ? "text-orange-700 hover:bg-zinc-200" : "text-zinc-400 hover:bg-zinc-200 hover:text-zinc-700"}`}
-              >
-                {f.in_context ? <Eye size={15} /> : <EyeOff size={15} />}
-              </button>
-              <button
-                onClick={() => onDelete(f)}
-                title="Remove from chat"
-                className="rounded p-1 text-zinc-400 opacity-0 hover:bg-zinc-200 hover:text-red-600 group-hover:opacity-100"
-              >
-                <Trash2 size={14} />
-              </button>
+          files.map((f) => <FileRow key={f.id} f={f} {...rowProps} />)
+        )}
+
+        {project && (
+          <div className="mt-4 border-t border-zinc-200/80 pt-3">
+            <div className="mb-1 flex items-center gap-1.5 px-2 text-xs font-medium text-zinc-700">
+              <Briefcase size={12} className="text-orange-600" />
+              <span className="truncate">Project: {project.name}</span>
             </div>
-          ))
+            <p className="mb-2 px-2 text-[11px] leading-snug text-zinc-500">Every chat in this project can read these.</p>
+            {projectFiles.map((f) => (
+              <FileRow key={f.id} f={f} {...rowProps} deleteTitle="Remove from the project" />
+            ))}
+            <input
+              ref={projectInputRef}
+              type="file"
+              multiple
+              hidden
+              onChange={(e) => {
+                onUploadProject(e.target.files);
+                e.target.value = "";
+              }}
+            />
+            <button
+              onClick={() => projectInputRef.current.click()}
+              className="mt-1 flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-zinc-300 py-1.5 text-xs text-zinc-600 hover:bg-zinc-100"
+            >
+              <Upload size={12} /> Add files to the project
+            </button>
+          </div>
         )}
       </div>
 
@@ -122,6 +128,44 @@ export default function ContextPanel({ files, highlightIds, onUpload, onToggle, 
         </button>
       </div>
     </aside>
+  );
+}
+
+// One file in either list: icon, name (click to preview), size, eye (AI can see it), trash.
+function FileRow({ f, highlightIds, onToggle, onDelete, onPreview, deleteTitle = "Remove from chat" }) {
+  return (
+    <div
+      className={`group mb-1 flex items-center gap-2 rounded-lg px-2 py-1.5 transition-colors ${
+        highlightIds.includes(f.id) ? "bg-orange-500/15 ring-1 ring-orange-500/40" : "hover:bg-zinc-100"
+      }`}
+    >
+      <FileIcon file={f} />
+      <button
+        onClick={() => onPreview(f)}
+        title={`Preview ${f.name}`}
+        className={`min-w-0 flex-1 text-left ${f.in_context ? "" : "opacity-40"}`}
+      >
+        <div className="truncate text-sm text-zinc-800">{f.name}</div>
+        <div className="flex items-center gap-1.5 text-[11px] text-zinc-500">
+          <span className={`rounded px-1.5 ${SOURCE_STYLES[f.source] || ""}`}>{f.source}</span>
+          <span>{formatSize(f.size)}</span>
+        </div>
+      </button>
+      <button
+        onClick={() => onToggle(f)}
+        title={f.in_context ? "AI can see this. Click to hide it from the AI" : "Hidden from AI. Click to include it"}
+        className={`rounded p-1 ${f.in_context ? "text-orange-700 hover:bg-zinc-200" : "text-zinc-400 hover:bg-zinc-200 hover:text-zinc-700"}`}
+      >
+        {f.in_context ? <Eye size={15} /> : <EyeOff size={15} />}
+      </button>
+      <button
+        onClick={() => onDelete(f)}
+        title={deleteTitle}
+        className="rounded p-1 text-zinc-400 opacity-0 hover:bg-zinc-200 hover:text-red-600 group-hover:opacity-100"
+      >
+        <Trash2 size={14} />
+      </button>
+    </div>
   );
 }
 

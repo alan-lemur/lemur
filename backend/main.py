@@ -28,7 +28,7 @@ import net_proxy
 import privacy
 import secrets_store
 import security
-from routes import auth, backup, canvas, chat, code, files, safety, settings, train
+from routes import auth, backup, canvas, chat, chat_org, code, files, home, safety, settings, train
 
 # Make sure the database tables exist before anything else happens.
 database.init_db()
@@ -55,6 +55,8 @@ app.include_router(auth.router)
 app.include_router(backup.router)
 app.include_router(safety.router)
 app.include_router(chat.router)
+app.include_router(chat_org.router)
+app.include_router(home.router)
 app.include_router(settings.router)
 app.include_router(files.router)
 app.include_router(code.router)
@@ -65,6 +67,9 @@ app.include_router(train.router)
 @app.on_event("startup")
 async def start_background_jobs():
     """Things that run quietly while Lemur is open."""
+    # Remember the server's event loop, so the menu-bar icon (desktop/launcher.py, a
+    # different thread) can safely ask it to do things, like an Emergency Stop.
+    app.state.loop = asyncio.get_running_loop()
     asyncio.create_task(privacy.auto_delete_loop())  # delete old chats, if you turned that on
     await net_proxy.start()  # the network allowlist gatekeeper for Code Builder commands
 

@@ -10,7 +10,7 @@ and the create() function below runs and replies with the new chat.
   GET    /api/conversations                 -> list all chats
   POST   /api/conversations                 -> make a new chat
   GET    /api/conversations/{id}            -> one chat plus all its messages
-  PATCH  /api/conversations/{id}            -> rename a chat
+  PATCH  /api/conversations/{id}            -> rename, pin/unpin, or move a chat to a project/folder
   DELETE /api/conversations/{id}            -> delete a chat
   POST   /api/conversations/{id}/messages   -> send a message; reply streams back
 """
@@ -50,8 +50,19 @@ class NewMessage(BaseModel):
     content: str
 
 
-class Rename(BaseModel):
-    title: str
+class NewChat(BaseModel):
+    # Optional: start the chat inside a chat project and/or folder.
+    chat_project_id: str | None = None
+    folder_id: str | None = None
+
+
+class ChatChange(BaseModel):
+    # Every field is optional; only the ones sent are changed.
+    title: str | None = None
+    pinned: bool | None = None
+    move: bool = False                 # True = apply chat_project_id + folder_id below (None = no project/folder)
+    chat_project_id: str | None = None
+    folder_id: str | None = None
 
 
 @router.get("")
@@ -60,8 +71,17 @@ def list_all():
 
 
 @router.post("")
-def create():
-    return database.create_conversation()
+def create(body: NewChat | None = None):
+    body = body or NewChat()
+    project_id = body.chat_project_id
+    if body.folder_id:
+        folder = database.get_chat_folder(body.folder_id)
+        if not folder:
+            raise HTTPException(404, "That folder doesn't exist anymore.")
+        project_id = folder["project_id"]
+    if project_id and not database.get_chat_project(project_id):
+        raise HTTPException(404, "That project doesn't exist anymore.")
+    return database.create_conversation(chat_project_id=project_id, folder_id=body.folder_id)
 
 
 @router.get("/{conv_id}")
@@ -74,8 +94,18 @@ def get_one(conv_id: str):
 
 
 @router.patch("/{conv_id}")
-def rename(conv_id: str, body: Rename):
-    database.rename_conversation(conv_id, body.title.strip() or "Untitled")
+def change(conv_id: str, body: ChatChange):
+    if not database.get_conversation(conv_id):
+        raise HTTPException(404, "Conversation not found")
+    if body.title is not None:
+        database.rename_conversation(conv_id, body.title.strip() or "Untitled")
+    if body.pinned is not None:
+        database.set_pinned(conv_id, body.pinned)
+    if body.move:
+        try:
+            database.move_conversation(conv_id, body.chat_project_id, body.folder_id)
+        except ValueError as e:
+            raise HTTPException(404, str(e))
     return database.get_conversation(conv_id)
 
 

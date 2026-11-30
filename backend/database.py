@@ -197,6 +197,44 @@ def init_db():
             conn.execute("ALTER TABLE model_versions ADD COLUMN eval_score REAL")    # 0-100, higher = closer to your answers
             conn.execute("ALTER TABLE model_versions ADD COLUMN eval_details TEXT")  # JSON per test example (encrypted)
 
+        # Interface update: organize Chat-section chats. A chat can be PINNED (shown at the
+        # top), and can live in a chat PROJECT (a group of chats that share context files)
+        # and/or a FOLDER (a project can hold folders; folders can also stand on their own).
+        # These are "chat projects", separate from Code Builder's `projects` table.
+        conn.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS chat_projects (
+                id          TEXT PRIMARY KEY,
+                name        TEXT NOT NULL,        -- encrypted
+                created_at  REAL NOT NULL,
+                updated_at  REAL NOT NULL
+            );
+            -- Context files that belong to a chat PROJECT: every chat in the project can read them.
+            -- Bytes live (encrypted) in data/files/project-<project id>/<file id>.
+            CREATE TABLE IF NOT EXISTS project_files (
+                id          TEXT PRIMARY KEY,
+                project_id  TEXT NOT NULL,
+                name        TEXT NOT NULL,
+                in_context  INTEGER NOT NULL DEFAULT 1,  -- 1 = chats in the project can see it
+                size        INTEGER NOT NULL,
+                mime        TEXT,
+                created_at  REAL NOT NULL,
+                updated_at  REAL NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS chat_folders (
+                id          TEXT PRIMARY KEY,
+                name        TEXT NOT NULL,        -- encrypted
+                project_id  TEXT,                 -- the chat project it's in, or NULL for a top-level folder
+                created_at  REAL NOT NULL
+            );
+            """
+        )
+        columns = [r["name"] for r in conn.execute("PRAGMA table_info(conversations)")]
+        if "pinned" not in columns:
+            conn.execute("ALTER TABLE conversations ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0")
+            conn.execute("ALTER TABLE conversations ADD COLUMN chat_project_id TEXT")
+            conn.execute("ALTER TABLE conversations ADD COLUMN folder_id TEXT")
+
         # Phase 4: Assembly Line canvases. `data` holds the boxes and their positions as JSON text.
         conn.execute(
             """CREATE TABLE IF NOT EXISTS canvases (
@@ -227,14 +265,18 @@ def list_conversations(kind="chat"):
     return [dict(r) for r in rows]
 
 
-def create_conversation(title="New chat", kind="chat"):
-    """Make a new empty conversation and return it."""
+def create_conversation(title="New chat", kind="chat", chat_project_id=None, folder_id=None):
+    """Make a new empty conversation and return it. Chat-section chats can start
+    inside a chat project and/or folder."""
     now = time.time()
-    conv = {"id": new_id(), "title": title, "kind": kind, "created_at": now, "updated_at": now}
+    conv = {"id": new_id(), "title": title, "kind": kind, "created_at": now, "updated_at": now,
+            "pinned": 0, "chat_project_id": chat_project_id, "folder_id": folder_id}
     with get_connection() as conn:
         conn.execute(
-            "INSERT INTO conversations (id, title, kind, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
-            (conv["id"], encryption.enc(conv["title"]), kind, conv["created_at"], conv["updated_at"]),
+            "INSERT INTO conversations (id, title, kind, created_at, updated_at, chat_project_id, folder_id)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (conv["id"], encryption.enc(conv["title"]), kind, conv["created_at"], conv["updated_at"],
+             chat_project_id, folder_id),
         )
     return conv
 
@@ -251,6 +293,26 @@ def rename_conversation(conv_id, title):
         conn.execute("UPDATE conversations SET title = ? WHERE id = ?", (encryption.enc(title), conv_id))
 
 
+def set_pinned(conv_id, pinned: bool):
+    with get_connection() as conn:
+        conn.execute("UPDATE conversations SET pinned = ? WHERE id = ?", (1 if pinned else 0, conv_id))
+
+
+def move_conversation(conv_id, chat_project_id=None, folder_id=None):
+    """Put a chat into a chat project and/or folder (None, None = back to the plain list).
+    A folder that belongs to a project decides the project too, so they never disagree."""
+    if folder_id:
+        folder = get_chat_folder(folder_id)
+        if not folder:
+            raise ValueError("That folder doesn't exist anymore.")
+        chat_project_id = folder["project_id"]
+    if chat_project_id and not get_chat_project(chat_project_id):
+        raise ValueError("That project doesn't exist anymore.")
+    with get_connection() as conn:
+        conn.execute("UPDATE conversations SET chat_project_id = ?, folder_id = ? WHERE id = ?",
+                     (chat_project_id, folder_id, conv_id))
+
+
 def touch_conversation(conv_id):
     """Update the 'last changed' time so this chat moves to the top of the list."""
     with get_connection() as conn:
@@ -260,6 +322,82 @@ def touch_conversation(conv_id):
 def delete_conversation(conv_id):
     with get_connection() as conn:
         conn.execute("DELETE FROM conversations WHERE id = ?", (conv_id,))
+
+
+# ---------------------------------------------------------------------------
+# Chat projects and folders (organizing the Chat section)
+# ---------------------------------------------------------------------------
+
+def list_chat_projects():
+    with get_connection() as conn:
+        rows = conn.execute("SELECT * FROM chat_projects ORDER BY created_at").fetchall()
+    return sorted((dict(r) for r in rows), key=lambda p: p["name"].lower())
+
+
+def get_chat_project(project_id):
+    with get_connection() as conn:
+        row = conn.execute("SELECT * FROM chat_projects WHERE id = ?", (project_id,)).fetchone()
+    return dict(row) if row else None
+
+
+def create_chat_project(name):
+    now = time.time()
+    project = {"id": new_id(), "name": name, "created_at": now, "updated_at": now}
+    with get_connection() as conn:
+        conn.execute("INSERT INTO chat_projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)",
+                     (project["id"], encryption.enc(name), now, now))
+    return project
+
+
+def rename_chat_project(project_id, name):
+    with get_connection() as conn:
+        conn.execute("UPDATE chat_projects SET name = ?, updated_at = ? WHERE id = ?",
+                     (encryption.enc(name), time.time(), project_id))
+
+
+def delete_chat_project(project_id):
+    """Remove a project, its folders and its project files. Its chats are KEPT: they move
+    back to the plain list. (The caller also deletes the files' bytes from disk.)"""
+    with get_connection() as conn:
+        conn.execute("UPDATE conversations SET chat_project_id = NULL, folder_id = NULL WHERE chat_project_id = ?",
+                     (project_id,))
+        conn.execute("DELETE FROM chat_folders WHERE project_id = ?", (project_id,))
+        conn.execute("DELETE FROM project_files WHERE project_id = ?", (project_id,))
+        conn.execute("DELETE FROM chat_projects WHERE id = ?", (project_id,))
+
+
+def list_chat_folders():
+    with get_connection() as conn:
+        rows = conn.execute("SELECT * FROM chat_folders ORDER BY created_at").fetchall()
+    return sorted((dict(r) for r in rows), key=lambda f: f["name"].lower())
+
+
+def get_chat_folder(folder_id):
+    with get_connection() as conn:
+        row = conn.execute("SELECT * FROM chat_folders WHERE id = ?", (folder_id,)).fetchone()
+    return dict(row) if row else None
+
+
+def create_chat_folder(name, project_id=None):
+    if project_id and not get_chat_project(project_id):
+        raise ValueError("That project doesn't exist anymore.")
+    folder = {"id": new_id(), "name": name, "project_id": project_id, "created_at": time.time()}
+    with get_connection() as conn:
+        conn.execute("INSERT INTO chat_folders (id, name, project_id, created_at) VALUES (?, ?, ?, ?)",
+                     (folder["id"], encryption.enc(name), project_id, folder["created_at"]))
+    return folder
+
+
+def rename_chat_folder(folder_id, name):
+    with get_connection() as conn:
+        conn.execute("UPDATE chat_folders SET name = ? WHERE id = ?", (encryption.enc(name), folder_id))
+
+
+def delete_chat_folder(folder_id):
+    """Remove a folder. Its chats are KEPT: they move up into the folder's project (or the plain list)."""
+    with get_connection() as conn:
+        conn.execute("UPDATE conversations SET folder_id = NULL WHERE folder_id = ?", (folder_id,))
+        conn.execute("DELETE FROM chat_folders WHERE id = ?", (folder_id,))
 
 
 # ---------------------------------------------------------------------------
@@ -375,6 +513,54 @@ def update_file(file_id, **changes):
 def delete_file(file_id):
     with get_connection() as conn:
         conn.execute("DELETE FROM files WHERE id = ?", (file_id,))
+
+
+# Project files: like the above, but owned by a chat project instead of one chat.
+# Their dicts carry "project_id" (and "source": "project"), which is how the rest of
+# the app tells them apart from a chat's own files.
+
+def list_project_files(project_id):
+    with get_connection() as conn:
+        rows = conn.execute(
+            "SELECT * FROM project_files WHERE project_id = ? ORDER BY created_at ASC", (project_id,)
+        ).fetchall()
+    return [_project_file_row(r) for r in rows]
+
+
+def get_project_file(file_id):
+    with get_connection() as conn:
+        row = conn.execute("SELECT * FROM project_files WHERE id = ?", (file_id,)).fetchone()
+    return _project_file_row(row) if row else None
+
+
+def add_project_file(project_id, name, size, mime):
+    now = time.time()
+    with get_connection() as conn:
+        file_id = new_id()
+        conn.execute(
+            "INSERT INTO project_files (id, project_id, name, in_context, size, mime, created_at, updated_at) "
+            "VALUES (?, ?, ?, 1, ?, ?, ?, ?)",
+            (file_id, project_id, name, size, mime, now, now),
+        )
+    return get_project_file(file_id)
+
+
+def set_project_file_in_context(file_id, in_context: bool):
+    with get_connection() as conn:
+        conn.execute("UPDATE project_files SET in_context = ?, updated_at = ? WHERE id = ?",
+                     (1 if in_context else 0, time.time(), file_id))
+
+
+def delete_project_file(file_id):
+    with get_connection() as conn:
+        conn.execute("DELETE FROM project_files WHERE id = ?", (file_id,))
+
+
+def _project_file_row(row):
+    d = dict(row)
+    d["in_context"] = bool(d["in_context"])
+    d["source"] = "project"
+    return d
 
 
 def _file_row(row):

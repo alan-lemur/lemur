@@ -16,8 +16,9 @@ import CodeBuilderPage from "./pages/CodeBuilderPage.jsx";
 import AssemblyLinePage from "./pages/AssemblyLinePage.jsx";
 import TrainPage from "./pages/TrainPage.jsx";
 import ActivityPage from "./pages/ActivityPage.jsx";
+import HomePage from "./pages/HomePage.jsx";
 import LoginScreen from "./components/LoginScreen.jsx";
-import { getAuthStatus, emergencyStop, getSafeMode } from "./api.js";
+import { getAuthStatus, emergencyStop, getSafeMode, abortPageRequests } from "./api.js";
 
 export default function App() {
   // Login state from the backend: null = still checking.
@@ -64,15 +65,28 @@ export default function App() {
       }
     }
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    // The menu-bar icon's Emergency Stop (desktop/launcher.py) stops the backend itself,
+    // then sends this so the page cancels its own requests too.
+    window.addEventListener("lemur:abort-requests", abortPageRequests);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("lemur:abort-requests", abortPageRequests);
+    };
   }, []);
 
-  // Remember which section is open, even after a page refresh.
-  const [section, setSection] = useState(() => localStorage.getItem("section") || "chat");
+  // Lemur opens on Home. While it's open, the current section survives a page refresh
+  // (sessionStorage is forgotten when the window closes; localStorage would not be).
+  const [section, setSection] = useState(() => sessionStorage.getItem("section") || "home");
 
   function changeSection(next) {
     setSection(next);
-    localStorage.setItem("section", next);
+    sessionStorage.setItem("section", next);
+  }
+
+  // Home's "pick up where you left off": open that chat in the Chat section.
+  function openChat(id) {
+    localStorage.setItem("activeChat", id); // ChatPage reads this when it opens
+    changeSection("chat");
   }
 
   if (!auth) return null; // a split second while we ask the backend
@@ -91,6 +105,7 @@ export default function App() {
           <div className="fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-lg bg-zinc-950 px-4 py-2.5 text-sm text-white shadow-lg">{toast}</div>
         )}
         <div className="min-h-0 flex-1">
+          {section === "home" && <HomePage onOpenChat={openChat} onNavigate={changeSection} />}
           {section === "chat" && <ChatPage />}
           {section === "code" && <CodeBuilderPage />}
           {section === "canvas" && <AssemblyLinePage />}

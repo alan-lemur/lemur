@@ -163,6 +163,8 @@ def import_recovery_key(text: str):
 # Which database columns hold private text.
 ENCRYPTED_COLUMNS = {
     "conversations": ["title"],
+    "chat_projects": ["name"],
+    "chat_folders": ["name"],
     "messages": ["content"],
     "actions": ["command", "old_content", "new_content", "output"],
     "canvases": ["data"],

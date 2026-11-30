@@ -8,6 +8,9 @@ The Files API, used by the Context panel in Chat.
   DELETE /api/files/{file_id}            -> remove a file from the chat
   GET    /api/files/{file_id}/raw        -> the file itself (used for previews and downloads)
   GET    /api/files/{file_id}/text       -> the file as plain text (PDFs get their text pulled out)
+
+The /api/files/{file_id}... addresses work for a chat PROJECT's files too
+(listed and uploaded through routes/chat_org.py).
 """
 
 from urllib.parse import quote
@@ -27,7 +30,7 @@ class FileUpdate(BaseModel):
 
 
 def _get_or_404(file_id):
-    f = database.get_file(file_id)
+    f = database.get_file(file_id) or database.get_project_file(file_id)
     if not f:
         raise HTTPException(404, "File not found")
     return f
@@ -54,7 +57,10 @@ async def upload(conv_id: str, files: list[UploadFile] = File(...)):
 
 @router.patch("/files/{file_id}")
 def update(file_id: str, body: FileUpdate):
-    _get_or_404(file_id)
+    f = _get_or_404(file_id)
+    if f.get("project_id"):
+        database.set_project_file_in_context(file_id, body.in_context)
+        return database.get_project_file(file_id)
     database.update_file(file_id, in_context=body.in_context)
     return database.get_file(file_id)
 

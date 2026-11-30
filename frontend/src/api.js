@@ -38,11 +38,25 @@ async function request(method, url, body) {
 
 // ---- Conversations -------------------------------------------------------
 export const listConversations = () => request("GET", "/api/conversations");
-export const createConversation = () => request("POST", "/api/conversations");
+// place (optional): { chat_project_id, folder_id } to start the chat inside a project/folder.
+export const createConversation = (place) => request("POST", "/api/conversations", place || undefined);
 export const getConversation = (id) => request("GET", `/api/conversations/${id}`);
 export const renameConversation = (id, title) =>
   request("PATCH", `/api/conversations/${id}`, { title });
 export const deleteConversation = (id) => request("DELETE", `/api/conversations/${id}`);
+export const pinConversation = (id, pinned) => request("PATCH", `/api/conversations/${id}`, { pinned });
+// Move a chat: projectId/folderId null = back to the plain chat list.
+export const moveConversation = (id, projectId, folderId) =>
+  request("PATCH", `/api/conversations/${id}`, { move: true, chat_project_id: projectId, folder_id: folderId });
+
+// ---- Chat projects and folders (organizing the Chat section) ---------------
+export const getChatOrg = () => request("GET", "/api/chat-org");
+export const createChatProject = (name) => request("POST", "/api/chat-org/projects", { name });
+export const renameChatProject = (id, name) => request("PATCH", `/api/chat-org/projects/${id}`, { name });
+export const deleteChatProject = (id) => request("DELETE", `/api/chat-org/projects/${id}`);
+export const createChatFolder = (name, projectId) => request("POST", "/api/chat-org/folders", { name, project_id: projectId || null });
+export const renameChatFolder = (id, name) => request("PATCH", `/api/chat-org/folders/${id}`, { name });
+export const deleteChatFolder = (id) => request("DELETE", `/api/chat-org/folders/${id}`);
 
 // ---- Files (Context panel) -----------------------------------------------
 export const listFiles = (convId) => request("GET", `/api/conversations/${convId}/files`);
@@ -55,10 +69,15 @@ export const fileRawUrl = (fileId) => `/api/files/${fileId}/raw`;
 export const fileDownloadUrl = (fileId) => `/api/files/${fileId}/raw?download=true`;
 
 // Uploads use "FormData", the browser's standard way of sending files.
-export async function uploadFiles(convId, fileList) {
+export const uploadFiles = (convId, fileList) => uploadTo(`/api/conversations/${convId}/files`, fileList);
+// A chat project's own files, shared by every chat in it (turn on/off and delete with the calls above).
+export const listProjectFiles = (projectId) => request("GET", `/api/chat-org/projects/${projectId}/files`);
+export const uploadProjectFiles = (projectId, fileList) => uploadTo(`/api/chat-org/projects/${projectId}/files`, fileList);
+
+async function uploadTo(url, fileList) {
   const form = new FormData();
   for (const f of fileList) form.append("files", f);
-  const res = await fetch(`/api/conversations/${convId}/files`, { method: "POST", body: form });
+  const res = await fetch(url, { method: "POST", body: form });
   noticeLoggedOut(res);
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
@@ -107,6 +126,10 @@ export const setCommandSafety = (changes) => request("PUT", "/api/command-safety
 export const getSecurityCheck = () => request("GET", "/api/security-check");
 export const runSecurityCheck = () => request("POST", "/api/security-check");
 
+// ---- Home page --------------------------------------------------------------
+export const getHome = () => request("GET", "/api/home");
+export const setHomeName = (name) => request("PUT", "/api/home/name", { name });
+
 // ---- Settings & models ---------------------------------------------------
 export const getSettings = () => request("GET", "/api/settings");
 export const updateSettings = (changes) => request("PUT", "/api/settings", changes);
@@ -137,9 +160,15 @@ export async function emergencyStop() {
     // Backend first (so it can count what it stopped), then cancel the page's own requests.
     return await request("POST", "/api/emergency-stop");
   } finally {
-    emergencyController.abort();
-    emergencyController = new AbortController(); // fresh one for whatever you do next
+    abortPageRequests();
   }
+}
+
+// Cancel every AI reply / command stream this page is waiting on. Also used by the
+// menu-bar icon's Emergency Stop (the app stops the backend side itself).
+export function abortPageRequests() {
+  emergencyController.abort();
+  emergencyController = new AbortController(); // fresh one for whatever you do next
 }
 
 // The general version: POST some JSON, then call onEvent() for each line that streams back.
