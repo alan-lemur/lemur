@@ -8,6 +8,7 @@
   Props:
     conversationId        - which chat to show (or null for a brand-new, empty one)
     onConversationCreated - called with the new id when a new chat gets saved
+    newChatPlace          - optional { chat_project_id, folder_id } for a new chat started inside a project
                             (when you send its first message or upload its first file)
     onActivity            - called after messages change, so the chat list can refresh
 */
@@ -30,7 +31,7 @@ import {
   uploadFiles,
 } from "../api.js";
 
-export default function ChatSession({ conversationId, onConversationCreated, onActivity }) {
+export default function ChatSession({ conversationId, onConversationCreated, onActivity, newChatPlace }) {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
   const [streaming, setStreaming] = useState(false);
@@ -90,7 +91,7 @@ export default function ChatSession({ conversationId, onConversationCreated, onA
   // doesn't fetch the (still empty) chat and wipe what's on screen.
   async function ensureConversationId() {
     if (conversationId) return conversationId;
-    const id = (await createConversation()).id;
+    const id = (await createConversation(newChatPlace)).id; // newChatPlace: start inside a project/folder
     skipLoadRef.current = id;
     onConversationCreated?.(id);
     return id;

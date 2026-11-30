@@ -28,7 +28,7 @@ import net_proxy
 import privacy
 import secrets_store
 import security
-from routes import auth, backup, canvas, chat, code, files, safety, settings, train
+from routes import auth, backup, canvas, chat, chat_org, code, files, safety, settings, train
 
 # Make sure the database tables exist before anything else happens.
 database.init_db()
@@ -55,6 +55,7 @@ app.include_router(auth.router)
 app.include_router(backup.router)
 app.include_router(safety.router)
 app.include_router(chat.router)
+app.include_router(chat_org.router)
 app.include_router(settings.router)
 app.include_router(files.router)
 app.include_router(code.router)

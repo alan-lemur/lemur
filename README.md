@@ -140,6 +140,10 @@ The same model menu also sits at the top-right of every chat.
 
 - Type and press **Enter** to send. **Shift + Enter** makes a new line. **■** stops a reply.
 - **New chat** starts fresh. Hover a chat in the list to rename ✏️ or delete 🗑 it. Chats are saved automatically.
+- **Organize your chats.** Hover a chat for ⭐ **Pin** (pinned chats sit at the top), **Move** (into a project or folder), rename, and delete. You can also drag a chat onto a project or folder.
+  - **Projects** (💼 button next to New chat) group related chats. A project can hold **folders**, and its **+** starts a new chat inside it.
+  - **Folders** (📁 button) can sit inside a project or on their own.
+  - Deleting a project or folder never deletes chats: they move up a level. Pinned chats are never auto-deleted.
 - **Context panel** (right side, toggle with ⇥):
   - **Add files**: use the 📎 paperclip, the **Add files** button, or drag files onto the chat. Text, code, Markdown, PDFs and images all work.
   - **Files the AI writes**: when the AI writes a complete file in a labeled code block (for example ```` ```python hello.py ````), it's saved here automatically.

@@ -38,11 +38,25 @@ async function request(method, url, body) {
 
 // ---- Conversations -------------------------------------------------------
 export const listConversations = () => request("GET", "/api/conversations");
-export const createConversation = () => request("POST", "/api/conversations");
+// place (optional): { chat_project_id, folder_id } to start the chat inside a project/folder.
+export const createConversation = (place) => request("POST", "/api/conversations", place || undefined);
 export const getConversation = (id) => request("GET", `/api/conversations/${id}`);
 export const renameConversation = (id, title) =>
   request("PATCH", `/api/conversations/${id}`, { title });
 export const deleteConversation = (id) => request("DELETE", `/api/conversations/${id}`);
+export const pinConversation = (id, pinned) => request("PATCH", `/api/conversations/${id}`, { pinned });
+// Move a chat: projectId/folderId null = back to the plain chat list.
+export const moveConversation = (id, projectId, folderId) =>
+  request("PATCH", `/api/conversations/${id}`, { move: true, chat_project_id: projectId, folder_id: folderId });
+
+// ---- Chat projects and folders (organizing the Chat section) ---------------
+export const getChatOrg = () => request("GET", "/api/chat-org");
+export const createChatProject = (name) => request("POST", "/api/chat-org/projects", { name });
+export const renameChatProject = (id, name) => request("PATCH", `/api/chat-org/projects/${id}`, { name });
+export const deleteChatProject = (id) => request("DELETE", `/api/chat-org/projects/${id}`);
+export const createChatFolder = (name, projectId) => request("POST", "/api/chat-org/folders", { name, project_id: projectId || null });
+export const renameChatFolder = (id, name) => request("PATCH", `/api/chat-org/folders/${id}`, { name });
+export const deleteChatFolder = (id) => request("DELETE", `/api/chat-org/folders/${id}`);
 
 // ---- Files (Context panel) -----------------------------------------------
 export const listFiles = (convId) => request("GET", `/api/conversations/${convId}/files`);

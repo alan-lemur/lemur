@@ -46,14 +46,15 @@ def auto_delete_days() -> int:
 
 
 def run_auto_delete() -> int:
-    """Delete Chat-section chats unused for longer than the setting. Returns how many."""
+    """Delete Chat-section chats unused for longer than the setting. Returns how many.
+    Pinned chats are never auto-deleted."""
     days = auto_delete_days()
     if not days:
         return 0
     cutoff = time.time() - days * 86400
     with database.get_connection() as conn:
         old = [r["id"] for r in conn.execute(
-            "SELECT id FROM conversations WHERE kind = 'chat' AND updated_at < ?", (cutoff,)
+            "SELECT id FROM conversations WHERE kind = 'chat' AND pinned = 0 AND updated_at < ?", (cutoff,)
         ).fetchall()]
     for conv_id in old:
         database.delete_conversation(conv_id)
