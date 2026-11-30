@@ -14,11 +14,11 @@
 import { useEffect, useRef, useState } from "react";
 import {
   GraduationCap, Plus, Upload, Download, Pencil, Trash2, Check, X, Loader2, Play, Square, CheckCircle2, Circle, XCircle,
-  ChevronRight, Search, Cpu, AlertTriangle,
+  ChevronRight, Search, Cpu, AlertTriangle, ShieldCheck, FlaskConical, RefreshCw,
 } from "lucide-react";
 import {
   addExample, cancelTraining, deleteExample, deleteVersion, editExample, exportExamplesUrl, getTrainStatus, importExamples,
-  listExamples, listVersions, startTraining, useVersion,
+  listExamples, listVersions, startTraining, useVersion, flagExample, approveAllExamples, evaluateVersion,
 } from "../api.js";
 
 export default function TrainPage() {
@@ -70,7 +70,7 @@ export default function TrainPage() {
           <div className="space-y-6">
             <TrainPanel
               status={status}
-              exampleCount={examples.length}
+              exampleCount={examples.filter((e) => e.approved && e.role !== "test").length}
               nextVersion={(versions[0]?.number || 0) + 1}
               onStarted={(job) => setStatus((s) => ({ ...s, job }))}
               onError={setError}
@@ -125,6 +125,7 @@ function ExamplesPanel({ examples, reload, locked }) {
       </div>
 
       <div className="space-y-3 p-4">
+        <ReviewBar examples={examples} reload={reload} locked={locked} />
         {note && (
           <div className="flex items-start justify-between gap-2 rounded-lg bg-zinc-200/60 p-2.5 text-xs text-zinc-700">
             <span>{note}</span>
@@ -170,8 +171,43 @@ function ExampleCard({ example, reload, locked }) {
       />
     );
   }
+  const flag = async (flags) => {
+    await flagExample(example.id, flags);
+    reload();
+  };
   return (
-    <div className="group rounded-lg border border-zinc-200 bg-[#FFFFFF] p-3">
+    <div className={`group rounded-lg border bg-[#FFFFFF] p-3 ${example.approved ? "border-zinc-200" : "border-amber-300"}`}>
+      {/* Review status + which set it belongs to */}
+      <div className="mb-2 flex flex-wrap items-center gap-2 text-[11px]">
+        {example.approved ? (
+          <button
+            onClick={() => !locked && flag({ approved: false })}
+            title="Approved for training. Click to un-approve."
+            className="flex items-center gap-1 rounded bg-emerald-500/15 px-1.5 py-0.5 font-medium text-emerald-700"
+          >
+            <ShieldCheck size={11} /> Approved
+          </button>
+        ) : (
+          <>
+            <span className="rounded bg-amber-500/20 px-1.5 py-0.5 font-medium text-amber-800">Needs review</span>
+            {!locked && (
+              <button onClick={() => flag({ approved: true })} className="rounded bg-emerald-600 px-2 py-0.5 font-medium text-white hover:bg-emerald-500">
+                Approve
+              </button>
+            )}
+          </>
+        )}
+        <select
+          value={example.role || "train"}
+          disabled={locked}
+          onChange={(e) => flag({ role: e.target.value })}
+          title="Training examples teach the model. Test examples are kept aside to check each new version."
+          className="rounded border border-zinc-200 bg-zinc-50 px-1 py-0.5 text-[11px] text-zinc-700"
+        >
+          <option value="train">Training</option>
+          <option value="test">Test (not trained on)</option>
+        </select>
+      </div>
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1 space-y-2">
           <div>
@@ -251,7 +287,7 @@ function TrainPanel({ status, exampleCount, nextVersion, onStarted, onError }) {
     : !status.ollama_cli
     ? "Install the Ollama app first (ollama.com/download). Training hands the finished model to Ollama."
     : exampleCount < status.min_examples
-    ? `Add at least ${status.min_examples} examples (you have ${exampleCount}). 50+ works much better.`
+    ? `Training needs at least ${status.min_examples} APPROVED training examples (you have ${exampleCount}). Review and approve them on the left. 50+ works much better.`
     : null;
 
   async function start() {
@@ -428,6 +464,7 @@ function VersionsPanel({ versions, reload }) {
               {v.train_loss != null && ` · loss ${v.train_loss.toFixed(2)}`} · {new Date(v.created_at * 1000).toLocaleString()}
             </p>
             {v.error && <p className="mt-1 text-[11px] text-red-700">{v.error}</p>}
+            {v.status === "ready" && <EvalResult v={v} versions={versions} reload={reload} />}
           </div>
         ))}
       </div>
@@ -445,4 +482,88 @@ function VersionBadge({ v }) {
   };
   const [t, cls] = map[v.status] || [v.status, ""];
   return <span className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${cls}`}>{t}</span>;
+}
+
+// "N examples need review" + Approve all. Training only uses examples you approved.
+function ReviewBar({ examples, reload, locked }) {
+  const waiting = examples.filter((e) => !e.approved).length;
+  const tests = examples.filter((e) => e.role === "test").length;
+  if (!examples.length) return null;
+  return (
+    <div className={`flex flex-wrap items-center gap-2 rounded-lg p-2.5 text-xs ${waiting ? "bg-amber-50 text-amber-900" : "bg-emerald-50 text-emerald-900"}`}>
+      <ShieldCheck size={14} />
+      <span className="flex-1">
+        {waiting
+          ? `${waiting} example(s) need your review. Read each one, fix anything wrong, then approve it. Only approved examples are used for training.`
+          : "Every example is reviewed."}{" "}
+        {tests > 0 ? `${tests} set aside as Test.` : "Tip: set a few aside as Test to score each new version."}
+      </span>
+      {waiting > 1 && !locked && (
+        <button
+          onClick={async () => {
+            if (confirm(`Approve all ${waiting} examples? Only do this if you've read them.`)) {
+              await approveAllExamples();
+              reload();
+            }
+          }}
+          className="rounded-md border border-amber-300 bg-white px-2 py-1 font-medium hover:bg-amber-100"
+        >
+          Approve all {waiting}
+        </button>
+      )}
+    </div>
+  );
+}
+
+// The automatic test result for one version, compared with the version in use.
+function EvalResult({ v, versions, reload }) {
+  const [open, setOpen] = useState(false);
+  const active = versions.find((x) => x.active && x.id !== v.id && x.eval_score != null);
+  let details = null;
+  try {
+    details = v.eval_details ? JSON.parse(v.eval_details) : null;
+  } catch {
+    details = null;
+  }
+  return (
+    <div className="mt-1.5 text-[11px]">
+      <div className="flex flex-wrap items-center gap-2">
+        <FlaskConical size={12} className="text-zinc-500" />
+        {v.eval_status === "running" ? (
+          <span className="text-zinc-600">Testing on your test examples…</span>
+        ) : v.eval_status === "done" ? (
+          <span className="text-zinc-700">
+            Test score: <b>{v.eval_score}%</b> similar to your answers
+            {active && v.eval_score < active.eval_score && (
+              <span className="ml-1 font-medium text-red-700">(lower than {active.name}'s {active.eval_score}%: consider keeping that one)</span>
+            )}
+          </span>
+        ) : v.eval_status === "failed" ? (
+          <span className="text-red-700">The test didn't finish{details?.error ? `: ${details.error}` : ""}.</span>
+        ) : (
+          <span className="text-zinc-500">Not tested. Mark some examples as Test, then press Test.</span>
+        )}
+        <button onClick={async () => { await evaluateVersion(v.id); setTimeout(reload, 800); }} className="flex items-center gap-1 rounded px-1 text-zinc-500 hover:bg-zinc-200 hover:text-zinc-800">
+          <RefreshCw size={11} /> Test
+        </button>
+        {details?.results?.length > 0 && (
+          <button onClick={() => setOpen(!open)} className="rounded px-1 text-zinc-500 hover:bg-zinc-200 hover:text-zinc-800">
+            {open ? "Hide answers" : "See answers"}
+          </button>
+        )}
+      </div>
+      {open && (
+        <div className="mt-2 space-y-2">
+          {details.results.map((r, i) => (
+            <div key={i} className="rounded-md border border-zinc-200 bg-zinc-50 p-2">
+              <p className="font-medium text-zinc-800">Q: {r.prompt}</p>
+              <p className="mt-0.5 text-zinc-600"><b>Yours:</b> {r.expected}</p>
+              <p className="mt-0.5 text-zinc-600"><b>{v.name}:</b> {r.answer}</p>
+              <p className="mt-0.5 text-zinc-500">{r.score}% similar</p>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }

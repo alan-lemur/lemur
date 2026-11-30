@@ -362,7 +362,7 @@ function MessageRow({ message, prompt, onOpenFile }) {
 
   // Save this question + answer to the Train page, to teach a future model version.
   async function saveExample() {
-    await addExample(prompt, message.content);
+    await addExample(prompt, message.content, "chat"); // needs your review on the Train page before training
     setSavedAsExample(true);
   }
   return (

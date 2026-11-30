@@ -168,6 +168,7 @@ ENCRYPTED_COLUMNS = {
     "canvases": ["data"],
     "train_examples": ["prompt", "response"],
     "activity": ["detail"],
+    "model_versions": ["eval_details"],
 }
 
 

@@ -22,6 +22,7 @@ JSONL = "JSON Lines": a text file with one JSON object per line, like
   {"prompt": "What is a variable?", "response": "A named box that holds a value."}
 """
 
+import asyncio
 import json
 import shutil
 
@@ -40,6 +41,12 @@ router = APIRouter(prefix="/api/train", tags=["train"])
 class Example(BaseModel):
     prompt: str
     response: str
+    source: str = "manual"  # "chat" = saved from a chat reply, which you should review first
+
+
+class ExampleFlags(BaseModel):
+    approved: bool | None = None
+    role: str | None = None  # "train" or "test"
 
 class StartTraining(BaseModel):
     base_model: str = "qwen2.5-coder-3b"
@@ -57,7 +64,34 @@ def list_examples():
 def add_example(body: Example):
     if not body.prompt.strip() or not body.response.strip():
         raise HTTPException(400, "Both the prompt and the response need some text.")
-    return database.add_example(body.prompt.strip(), body.response.strip())
+    # Typed by you on the Train page = already reviewed. Saved from a chat = needs a look.
+    return database.add_example(body.prompt.strip(), body.response.strip(), approved=body.source != "chat")
+
+
+@router.patch("/examples/{example_id}")
+def flag_example(example_id: str, body: ExampleFlags):
+    """Approve / un-approve an example, or move it between the training and test sets."""
+    database.set_example_flags(example_id, approved=body.approved, role=body.role)
+    return {"ok": True}
+
+
+@router.post("/examples/approve-all")
+def approve_all():
+    n = database.approve_all_examples()
+    activity.log("training", "Approved training examples", f"{n} example(s)")
+    return {"approved": n}
+
+
+@router.post("/versions/{version_id}/evaluate")
+async def evaluate(version_id: str):
+    """Run the test set against an existing version again (in the background)."""
+    v = database.get_version(version_id)
+    if not v or v["status"] != "ready":
+        raise HTTPException(400, "Only finished versions can be tested.")
+    if jobs.JOB and jobs.JOB.get("status") == "running":
+        raise HTTPException(400, "Wait for training to finish first.")
+    asyncio.create_task(jobs.evaluate_version(v))
+    return {"ok": True}
 
 
 @router.put("/examples/{example_id}")

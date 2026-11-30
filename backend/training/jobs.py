@@ -38,6 +38,7 @@ from pathlib import Path
 
 import httpx
 
+import activity
 import database
 
 TRAIN_DIR = database.DATA_DIR / "training"
@@ -67,7 +68,71 @@ STEPS = [
     "Merge the add-on into the model",
     "Add it to Ollama",
     "Clean up",
+    "Test it on your test examples",
 ]
+
+
+def training_examples() -> list[dict]:
+    """Only examples YOU approved, and not the ones set aside for testing."""
+    return [e for e in database.list_examples() if e.get("approved") and e.get("role", "train") == "train"]
+
+
+def test_examples() -> list[dict]:
+    return [e for e in database.list_examples() if e.get("approved") and e.get("role") == "test"]
+
+
+# ---------------------------------------------------------------------------
+# Automatic evaluation ("the test set")
+# ---------------------------------------------------------------------------
+# Examples you mark as TEST are never trained on. After each new version is made,
+# Lemur asks it every test prompt and compares its answer with yours. The score is
+# a rough "how similar are the words" percentage (0-100): useful for comparing
+# versions with each other, not a grade. If a new version scores lower than the
+# one you use now, keep the old one (one click on "Use").
+
+EVAL_TIMEOUT = 180  # seconds per test question
+
+
+def similarity(answer: str, expected: str) -> float:
+    import difflib
+    # Compare words and numbers only (punctuation and spacing don't count).
+    a, b = re.findall(r"\w+", answer.lower()), re.findall(r"\w+", expected.lower())
+    if not a or not b:
+        return 0.0
+    return round(100 * difflib.SequenceMatcher(None, a, b).ratio(), 1)
+
+
+async def evaluate_version(version: dict, log=None) -> dict:
+    """Ask the version every test prompt, score the answers, and save the result."""
+    from providers.ollama import OllamaProvider
+
+    tests = test_examples()
+    if not tests:
+        database.update_version(version["id"], eval_status="skipped")
+        return {"status": "skipped"}
+    database.update_version(version["id"], eval_status="running")
+    provider, results = OllamaProvider(), []
+    try:
+        for i, t in enumerate(tests, start=1):
+            if log is not None:
+                log.append(f"Testing {version['name']}: question {i} of {len(tests)}…")
+
+            async def ask():
+                out = ""
+                async for piece in provider.stream_chat(version["name"], [{"role": "user", "content": t["prompt"]}]):
+                    out += piece
+                return out
+
+            answer = await asyncio.wait_for(ask(), EVAL_TIMEOUT)
+            results.append({"prompt": t["prompt"], "expected": t["response"], "answer": answer,
+                            "score": similarity(answer, t["response"])})
+    except Exception as e:  # e.g. Ollama not running, or a question took too long
+        database.update_version(version["id"], eval_status="failed", eval_details=json.dumps({"error": str(e), "results": results}))
+        return {"status": "failed", "error": str(e)}
+    score = round(sum(r["score"] for r in results) / len(results), 1)
+    database.update_version(version["id"], eval_status="done", eval_score=score, eval_details=json.dumps({"results": results}))
+    activity.log("training", "Version tested", f"{version['name']}: {score}% similar on {len(results)} test example(s)")
+    return {"status": "done", "score": score}
 
 # The chat format Qwen models expect. Ollama needs this to know how to lay out a conversation.
 QWEN_TEMPLATE = '''{{- if .System }}<|im_start|>system
@@ -123,6 +188,8 @@ def status() -> dict:
         "presets": PRESETS,
         "steps": STEPS,
         "min_examples": MIN_EXAMPLES,
+        "approved_count": len(training_examples()),
+        "test_count": len(test_examples()),
         "job": public(JOB),
     }
 
@@ -315,7 +382,7 @@ async def run_job(job: dict):
     try:
         # 1. Prepare
         job["step"] = 0
-        batch = prepare_data(database.list_examples(), data_dir)
+        batch = prepare_data(training_examples(), data_dir)  # approved, non-test examples only
         job["log"].append(f"Wrote {job['examples']} examples to {data_dir}")
 
         # 2. Free memory
@@ -356,6 +423,16 @@ async def run_job(job: dict):
 
         database.update_version(version_id, status="ready", train_loss=job.get("train_loss"),
                                 val_loss=job.get("val_loss"), finished_at=time.time())
+
+        # 7. Test it on your test examples (if you marked any), so you can compare versions.
+        job["step"] = 6
+        result = await evaluate_version(database.get_version(version_id), job["log"])
+        if result["status"] == "done":
+            job["log"].append(f"Test score: {result['score']}% similar to your test answers (compare it with your other versions).")
+        elif result["status"] == "skipped":
+            job["log"].append("No test examples, so no automatic test. Mark a few examples as Test to get a score next time.")
+        else:
+            job["log"].append(f"The automatic test didn't finish: {result.get('error')}")
         job["status"] = "done"
         job["log"].append(f"Done! Pick {job['name']} in the model menu (or click Use) to try it.")
     except asyncio.CancelledError:
@@ -392,9 +469,13 @@ def start(base_model: str, preset: str) -> dict:
         raise JobError("Unknown base model.")
     if preset not in PRESETS:
         raise JobError("Unknown training length.")
-    examples = database.list_examples()
+    examples = training_examples()
+    waiting = sum(1 for e in database.list_examples() if not e.get("approved"))
     if len(examples) < MIN_EXAMPLES:
-        raise JobError(f"Add at least {MIN_EXAMPLES} examples first (you have {len(examples)}). 50 or more works much better.")
+        raise JobError(
+            f"Training needs at least {MIN_EXAMPLES} approved training examples (you have {len(examples)})."
+            + (f" {waiting} example(s) still need your review: approve them on the left." if waiting else " 50 or more works much better.")
+        )
 
     number = database.next_version_number()
     name = f"{MODEL_FAMILY}:v{number}"

@@ -43,8 +43,13 @@ def train(args):
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
     print(f"Loading {args.model} on {device}…", flush=True)
-    tokenizer = AutoTokenizer.from_pretrained(args.model)
-    model = AutoModelForCausalLM.from_pretrained(args.model, torch_dtype=torch.bfloat16 if device == "cuda" else torch.float32)
+    # SAFETY: only load weights in the .safetensors format (plain numbers, can't run code),
+    # and never run Python code that comes with a downloaded model (trust_remote_code=False).
+    tokenizer = AutoTokenizer.from_pretrained(args.model, trust_remote_code=False)
+    model = AutoModelForCausalLM.from_pretrained(
+        args.model, torch_dtype=torch.bfloat16 if device == "cuda" else torch.float32,
+        trust_remote_code=False, use_safetensors=True,
+    )
     model.to(device)
     model.gradient_checkpointing_enable()
     model.enable_input_require_grads()
@@ -85,10 +90,10 @@ def fuse(args):
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
     print("Merging the LoRA add-on into the base model…", flush=True)
-    base = AutoModelForCausalLM.from_pretrained(args.model, torch_dtype=torch.float16)
+    base = AutoModelForCausalLM.from_pretrained(args.model, torch_dtype=torch.float16, trust_remote_code=False, use_safetensors=True)
     merged = PeftModel.from_pretrained(base, args.adapter_path).merge_and_unload()
     merged.save_pretrained(args.save_path, safe_serialization=True)
-    AutoTokenizer.from_pretrained(args.model).save_pretrained(args.save_path)
+    AutoTokenizer.from_pretrained(args.model, trust_remote_code=False).save_pretrained(args.save_path)
     print(f"Saved the merged model to {args.save_path}", flush=True)
 
 

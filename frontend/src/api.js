@@ -234,7 +234,11 @@ export const dryRunCanvas = (id) => request("GET", `/api/canvases/${id}/dry-run`
 
 // ---- Train (Phase 6) ----------------------------------------------------------
 export const listExamples = () => request("GET", "/api/train/examples");
-export const addExample = (prompt, response) => request("POST", "/api/train/examples", { prompt, response });
+// source "chat" = saved from a chat reply: it starts as "needs review".
+export const addExample = (prompt, response, source = "manual") => request("POST", "/api/train/examples", { prompt, response, source });
+export const flagExample = (id, flags) => request("PATCH", `/api/train/examples/${id}`, flags); // {approved} and/or {role: "train"|"test"}
+export const approveAllExamples = () => request("POST", "/api/train/examples/approve-all");
+export const evaluateVersion = (id) => request("POST", `/api/train/versions/${id}/evaluate`);
 export const editExample = (id, prompt, response) => request("PUT", `/api/train/examples/${id}`, { prompt, response });
 export const deleteExample = (id) => request("DELETE", `/api/train/examples/${id}`);
 export const exportExamplesUrl = "/api/train/examples/export";

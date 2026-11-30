@@ -152,6 +152,17 @@ def init_db():
         if "project_id" not in columns:
             conn.execute("ALTER TABLE conversations ADD COLUMN project_id TEXT")
         # Safety batch 6: remember where each message went (LOCAL Ollama or CLOUD Claude) and to which model.
+        # Safety batch 8: training examples must be reviewed ("approved") before training,
+        # and some can be set aside as a "test" set to check each new version.
+        ex_columns = [r["name"] for r in conn.execute("PRAGMA table_info(train_examples)")]
+        if "approved" not in ex_columns:
+            conn.execute("ALTER TABLE train_examples ADD COLUMN approved INTEGER NOT NULL DEFAULT 0")
+            conn.execute("ALTER TABLE train_examples ADD COLUMN role TEXT NOT NULL DEFAULT 'train'")
+        v_columns = [r["name"] for r in conn.execute("PRAGMA table_info(model_versions)")]
+        if "eval_status" not in v_columns:
+            conn.execute("ALTER TABLE model_versions ADD COLUMN eval_status TEXT")   # running / done / skipped / failed
+            conn.execute("ALTER TABLE model_versions ADD COLUMN eval_score REAL")    # 0-100, higher = closer to your answers
+            conn.execute("ALTER TABLE model_versions ADD COLUMN eval_details TEXT")  # JSON per test example (encrypted)
         msg_columns = [r["name"] for r in conn.execute("PRAGMA table_info(messages)")]
         if "provider" not in msg_columns:
             conn.execute("ALTER TABLE messages ADD COLUMN provider TEXT")
@@ -544,21 +555,37 @@ def list_examples():
     return [dict(r) for r in rows]
 
 
-def add_example(prompt, response):
+def add_example(prompt, response, approved=False):
+    """approved=False means "needs your review" (e.g. saved from a chat, or imported)."""
     now = time.time()
-    ex = {"id": new_id(), "prompt": prompt, "response": response, "created_at": now, "updated_at": now}
+    ex = {"id": new_id(), "prompt": prompt, "response": response, "created_at": now, "updated_at": now,
+          "approved": int(approved), "role": "train"}
     with get_connection() as conn:
         conn.execute(
-            "INSERT INTO train_examples (id, prompt, response, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
-            (ex["id"], encryption.enc(prompt), encryption.enc(response), now, now),
+            "INSERT INTO train_examples (id, prompt, response, created_at, updated_at, approved, role) VALUES (?, ?, ?, ?, ?, ?, 'train')",
+            (ex["id"], encryption.enc(prompt), encryption.enc(response), now, now, int(approved)),
         )
     return ex
+
+
+def set_example_flags(example_id, approved=None, role=None):
+    with get_connection() as conn:
+        if approved is not None:
+            conn.execute("UPDATE train_examples SET approved = ? WHERE id = ?", (int(approved), example_id))
+        if role in ("train", "test"):
+            conn.execute("UPDATE train_examples SET role = ? WHERE id = ?", (role, example_id))
+
+
+def approve_all_examples() -> int:
+    with get_connection() as conn:
+        return conn.execute("UPDATE train_examples SET approved = 1 WHERE approved = 0").rowcount
 
 
 def update_example(example_id, prompt, response):
     with get_connection() as conn:
         conn.execute(
-            "UPDATE train_examples SET prompt = ?, response = ?, updated_at = ? WHERE id = ?",
+            # Editing it yourself counts as reviewing it.
+            "UPDATE train_examples SET prompt = ?, response = ?, updated_at = ?, approved = 1 WHERE id = ?",
             (encryption.enc(prompt), encryption.enc(response), time.time(), example_id),
         )
 
@@ -600,10 +627,12 @@ def add_version(number, name, base_model, examples, iters):
 
 
 def update_version(version_id, **changes):
-    allowed = {"status", "error", "train_loss", "val_loss", "finished_at"}
+    allowed = {"status", "error", "train_loss", "val_loss", "finished_at", "eval_status", "eval_score", "eval_details"}
     changes = {k: v for k, v in changes.items() if k in allowed}
     if not changes:
         return
+    if "eval_details" in changes:  # the model's test answers are private text
+        changes["eval_details"] = encryption.enc(changes["eval_details"])
     columns = ", ".join(f"{k} = ?" for k in changes)
     with get_connection() as conn:
         conn.execute(f"UPDATE model_versions SET {columns} WHERE id = ?", (*changes.values(), version_id))
