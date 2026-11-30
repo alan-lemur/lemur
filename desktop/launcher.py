@@ -324,6 +324,51 @@ def notify(text: str):
     subprocess.run(["osascript", "-e", f'display notification "{safe}" with title "Lemur"'], capture_output=True)
 
 
+def menu_bar_icon():
+    """The menu-bar version of the logo: a simplified atom whose three orbits are
+    tails tapering to a point, around a round nucleus. It's drawn as vector shapes
+    (sharp at any size) in one color. As a "template" image, macOS colors it
+    black or white to match the menu bar, like Apple's own icons."""
+    import math
+    from AppKit import NSBezierPath, NSColor, NSImage
+    from Foundation import NSMakeRect
+
+    W, H = 20.0, 18.0  # points
+
+    def draw(rect):
+        NSColor.blackColor().set()
+        cx, cy = W / 2, H / 2
+        rx, ry = 7.8, 2.8                 # each orbit's ellipse (fits inside 18 points, tail ends included)
+        thick, thin, sweep = 2.1, 0.35, 330  # tail: width at the base and the tip, and how far it goes around
+        for turn in (90, 210, 330):       # three orbits, a third of a turn apart
+            a = math.radians(turn)
+            outer, inner = [], []
+            for i in range(121):
+                t = i / 120
+                th = math.radians(sweep) * t
+                x, y = rx * math.cos(th), ry * math.sin(th)
+                dx, dy = -rx * math.sin(th), ry * math.cos(th)
+                n = math.hypot(dx, dy)
+                nx, ny = dy / n, -dx / n
+                w = (thick + (thin - thick) * t) / 2
+                for side, sign in ((outer, 1), (inner, -1)):
+                    px, py = x + sign * nx * w, y + sign * ny * w
+                    side.append((cx + px * math.cos(a) - py * math.sin(a), cy + px * math.sin(a) + py * math.cos(a)))
+            path = NSBezierPath.bezierPath()
+            path.moveToPoint_(outer[0])
+            for point in outer[1:] + inner[::-1]:
+                path.lineToPoint_(point)
+            path.closePath()
+            path.fill()
+        r = 1.8  # nucleus
+        NSBezierPath.bezierPathWithOvalInRect_(NSMakeRect(cx - r, cy - r, 2 * r, 2 * r)).fill()
+        return True
+
+    image = NSImage.imageWithSize_flipped_drawingHandler_((W, H), False, draw)
+    image.setTemplate_(True)
+    return image
+
+
 def install_menu_bar():
     """Set up the menu-bar icon and teach the app the difference between
     "close the window" (hide) and "quit" (really stop). Call before webview.start()."""
@@ -368,11 +413,10 @@ def install_menu_bar():
         # Remember where you ⌘-drag the icon, so it comes back in the same spot next launch
         # (otherwise macOS puts it at the far left, which on a notched Mac is behind the notch).
         item.setAutosaveName_("LemurMenuBarIcon")
-        if ICON_PNG.exists():
-            image = NSImage.alloc().initWithContentsOfFile_(str(ICON_PNG))
-            image.setSize_((18, 18))
-            item.button().setImage_(image)
-        else:
+        try:
+            item.button().setImage_(menu_bar_icon())
+        except Exception as e:
+            log(f"Couldn't draw the menu-bar icon, showing the name instead: {e}")
             item.button().setTitle_("Lemur")
         item.button().setToolTip_("Lemur")
 
