@@ -247,10 +247,18 @@ def setting_on(key: str) -> bool:
     return database.get_setting(key, "on") != "off"
 
 
+def icon_showing() -> bool:
+    """Is the menu-bar icon really on screen? macOS can accept it but hide it
+    (System Settings → Menu Bar → "Allow in the Menu Bar" switched off for Lemur)."""
+    item = STATE.get("status_item")
+    win = item.button().window() if item else None
+    return bool(win and win.frame().size.height > 0 and win.frame().origin.x > 0)
+
+
 def on_window_closing():
     """The window is about to close. Return False to cancel the close (= hide instead)."""
     # No icon (it failed to appear)? Then hiding would leave no way back, so quit instead.
-    if QUITTING or not STATE.get("status_item") or not setting_on("menu_bar_mode"):
+    if QUITTING or not icon_showing() or not setting_on("menu_bar_mode"):
         stop_everything(STATE["server"])
         return None  # let it close; the app quits
     hide_to_menu_bar()
@@ -388,8 +396,10 @@ def install_menu_bar():
 
         def report():  # a line in the log saying where macOS put the icon (helps when it seems missing)
             win = item.button().window()
-            spot = f"x={win.frame().origin.x:.0f}" if win else "no window"
-            log(f"Menu-bar icon added ({spot}, visible={bool(item.isVisible())}).")
+            if icon_showing():
+                log(f"Menu-bar icon is showing (x={win.frame().origin.x:.0f}).")
+            else:
+                log("Menu-bar icon is hidden by macOS (System Settings → Menu Bar). The red button will quit.")
 
         AppHelper.callLater(2, report)
 
