@@ -20,6 +20,8 @@ import time
 import uuid
 from pathlib import Path
 
+import encryption  # scrambles private text before it is saved (see encryption.py)
+
 # The data folder sits next to the backend folder: ai-workspace/data
 # (Setting LEMUR_DATA_DIR uses a different folder instead, handy for a throwaway test copy.)
 DATA_DIR = Path(os.environ.get("LEMUR_DATA_DIR") or Path(__file__).resolve().parent.parent / "data")
@@ -27,14 +29,34 @@ DATA_DIR.mkdir(parents=True, exist_ok=True)
 DB_PATH = DATA_DIR / "workspace.db"
 
 
+class Row(dict):
+    """One database row. Works by name (row["title"]) AND by position (row[0]),
+    and turns into a normal dict with dict(row)."""
+
+    def __init__(self, columns, values):
+        super().__init__(zip(columns, values))
+        self._values = values
+
+    def __getitem__(self, key):
+        return self._values[key] if isinstance(key, int) else dict.__getitem__(self, key)
+
+
+def _row_factory(cursor, row):
+    # ENCRYPTION (encryption.py): private text is stored scrambled ("enc1:..."). Every
+    # value read from the database is unscrambled here, so the rest of the app never
+    # has to think about it. Writes are scrambled with encryption.enc() below.
+    columns = [d[0] for d in cursor.description]
+    return Row(columns, [encryption.dec(v) if isinstance(v, str) else v for v in row])
+
+
 def get_connection():
     """Open a connection to the database file.
 
-    row_factory = sqlite3.Row lets us read columns by name (row["title"])
-    instead of by position (row[1]), which is easier to read.
+    The row factory lets us read columns by name (row["title"]) instead of by
+    position (row[1]), which is easier to read, and decrypts private text.
     """
     conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
+    conn.row_factory = _row_factory
     # Turn on "foreign keys" so deleting a conversation also deletes its messages.
     conn.execute("PRAGMA foreign_keys = ON")
     return conn
@@ -199,7 +221,7 @@ def create_conversation(title="New chat", kind="chat"):
     with get_connection() as conn:
         conn.execute(
             "INSERT INTO conversations (id, title, kind, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
-            (conv["id"], conv["title"], kind, conv["created_at"], conv["updated_at"]),
+            (conv["id"], encryption.enc(conv["title"]), kind, conv["created_at"], conv["updated_at"]),
         )
     return conv
 
@@ -213,7 +235,7 @@ def get_conversation(conv_id):
 
 def rename_conversation(conv_id, title):
     with get_connection() as conn:
-        conn.execute("UPDATE conversations SET title = ? WHERE id = ?", (title, conv_id))
+        conn.execute("UPDATE conversations SET title = ? WHERE id = ?", (encryption.enc(title), conv_id))
 
 
 def touch_conversation(conv_id):
@@ -256,7 +278,7 @@ def add_message(conv_id, role, content, provider=None, model=None):
     with get_connection() as conn:
         conn.execute(
             "INSERT INTO messages (id, conversation_id, role, content, created_at, provider, model) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (msg["id"], conv_id, role, content, msg["created_at"], provider, model),
+            (msg["id"], conv_id, role, encryption.enc(content), msg["created_at"], provider, model),
         )
     touch_conversation(conv_id)
     return msg
@@ -425,8 +447,8 @@ def add_action(conv_id, message_id, seq, type, path=None, command=None,
         conn.execute(
             "INSERT INTO actions (id, conversation_id, message_id, seq, type, path, command, old_content, "
             "new_content, status, output, exit_code, reported, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,0,?)",
-            (a["id"], conv_id, message_id, seq, type, path, command, old_content, new_content,
-             status, output, exit_code, a["created_at"]),
+            (a["id"], conv_id, message_id, seq, type, path, encryption.enc(command), encryption.enc(old_content),
+             encryption.enc(new_content), status, encryption.enc(output), exit_code, a["created_at"]),
         )
     return a
 
@@ -450,6 +472,9 @@ def update_action(action_id, **changes):
     changes = {k: v for k, v in changes.items() if k in allowed}
     if not changes:
         return
+    for k in ("output", "old_content"):  # private text: store it encrypted
+        if k in changes:
+            changes[k] = encryption.enc(changes[k])
     columns = ", ".join(f"{k} = ?" for k in changes)
     with get_connection() as conn:
         conn.execute(f"UPDATE actions SET {columns} WHERE id = ?", (*changes.values(), action_id))
@@ -490,7 +515,7 @@ def create_canvas(name):
     with get_connection() as conn:
         conn.execute(
             "INSERT INTO canvases (id, name, data, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
-            (c["id"], name, json.dumps(EMPTY_CANVAS), now, now),
+            (c["id"], name, encryption.enc(json.dumps(EMPTY_CANVAS)), now, now),
         )
     return c
 
@@ -500,7 +525,7 @@ def update_canvas(canvas_id, name=None, data=None):
         if name is not None:
             conn.execute("UPDATE canvases SET name = ? WHERE id = ?", (name, canvas_id))
         if data is not None:
-            conn.execute("UPDATE canvases SET data = ? WHERE id = ?", (json.dumps(data), canvas_id))
+            conn.execute("UPDATE canvases SET data = ? WHERE id = ?", (encryption.enc(json.dumps(data)), canvas_id))
         conn.execute("UPDATE canvases SET updated_at = ? WHERE id = ?", (time.time(), canvas_id))
 
 
@@ -525,7 +550,7 @@ def add_example(prompt, response):
     with get_connection() as conn:
         conn.execute(
             "INSERT INTO train_examples (id, prompt, response, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
-            (ex["id"], prompt, response, now, now),
+            (ex["id"], encryption.enc(prompt), encryption.enc(response), now, now),
         )
     return ex
 
@@ -534,7 +559,7 @@ def update_example(example_id, prompt, response):
     with get_connection() as conn:
         conn.execute(
             "UPDATE train_examples SET prompt = ?, response = ?, updated_at = ? WHERE id = ?",
-            (prompt, response, time.time(), example_id),
+            (encryption.enc(prompt), encryption.enc(response), time.time(), example_id),
         )
 
 

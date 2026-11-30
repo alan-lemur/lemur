@@ -20,15 +20,13 @@ git ignores, so it can never be uploaded to GitHub by accident.
 
 import os
 import re
-import subprocess
 from pathlib import Path
 
 import database
+import keychain
 
 SERVICE = os.environ.get("LEMUR_KEYCHAIN_SERVICE", "Lemur: Claude API key")
-ACCOUNT = "lemur"
 FALLBACK_FILE = database.DATA_DIR / "secrets.env"
-SECURITY = "/usr/bin/security"
 
 # Anthropic keys only use letters, digits, "-" and "_". Checking this also means a
 # key can never smuggle extra commands into the Keychain program.
@@ -42,27 +40,19 @@ class SecretError(Exception):
 
 
 def _keychain_available() -> bool:
-    return Path(SECURITY).exists()
+    return keychain.available()
 
 
 def _keychain_set(key: str) -> bool:
-    cmd = f'add-generic-password -U -a "{ACCOUNT}" -s "{SERVICE}" -w "{key}"\n'
-    r = subprocess.run([SECURITY, "-i"], input=cmd, capture_output=True, text=True, timeout=20)
-    return r.returncode == 0 and "error" not in (r.stderr or "").lower()
+    return keychain.set_value(SERVICE, key)
 
 
 def _keychain_get() -> str | None:
-    r = subprocess.run(
-        [SECURITY, "find-generic-password", "-a", ACCOUNT, "-s", SERVICE, "-w"],
-        capture_output=True, text=True, timeout=20,
-    )
-    if r.returncode != 0:
-        return None
-    return r.stdout.strip() or None
+    return keychain.get_value(SERVICE)
 
 
 def _keychain_delete():
-    subprocess.run([SECURITY, "delete-generic-password", "-a", ACCOUNT, "-s", SERVICE], capture_output=True, timeout=20)
+    keychain.delete_value(SERVICE)
 
 
 def _file_get() -> str | None:

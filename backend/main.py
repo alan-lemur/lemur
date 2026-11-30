@@ -19,9 +19,11 @@ import asyncio
 from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 import database
+import encryption
 import privacy
 import secrets_store
 import security
@@ -31,8 +33,16 @@ from routes import auth, backup, canvas, chat, code, files, safety, settings, tr
 database.init_db()
 database.mark_interrupted_versions()  # clean up after a training run that was cut off
 secrets_store.migrate_from_database()  # move an old Claude key out of the database, into the Keychain
+if not encryption.needs_recovery_key():
+    encryption.encrypt_everything()  # one-time: encrypt existing chats/files (backs up first)
 
 app = FastAPI(title="Lemur")
+@app.exception_handler(encryption.KeyMissing)
+async def key_missing(request, exc):
+    # The data is encrypted but this Mac doesn't have the key: explain instead of crashing.
+    return JSONResponse({"detail": str(exc)}, status_code=423)
+
+
 app.state.serving_network = False  # the launcher sets this to True only if network access is on
 
 # The front door lock (see security.py): blocks other websites, and requires login for /api.

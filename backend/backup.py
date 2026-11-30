@@ -171,5 +171,9 @@ def restore(name: str) -> dict:
         if (tmp / "training").exists():
             shutil.copytree(tmp / "training", database.DATA_DIR / "training", dirs_exist_ok=True)
         database.mark_interrupted_versions()
+        # An older (pre-encryption) backup brings back plain text: encrypt it now.
+        import encryption
+        if not encryption.needs_recovery_key():
+            encryption.encrypt_everything(make_backup=False)
 
     return {"restored": _info(path), "safety_backup": safety}

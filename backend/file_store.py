@@ -13,9 +13,11 @@ Uploaded files are COPIES. Your originals are never touched.
 
 import mimetypes
 import shutil
+import io
 from pathlib import Path
 
 import database
+import encryption
 import untrusted
 
 FILES_DIR = database.DATA_DIR / "files"
@@ -36,7 +38,7 @@ def guess_mime(name: str) -> str:
 def save_bytes(conv_id: str, file_id: str, data: bytes):
     path = disk_path(conv_id, file_id)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(data)
+    path.write_bytes(encryption.enc_bytes(data))  # stored encrypted (see encryption.py)
 
 
 def add_file(conv_id: str, name: str, data: bytes, source: str) -> dict:
@@ -72,6 +74,11 @@ def delete_conversation_files(conv_id: str):
     shutil.rmtree(FILES_DIR / conv_id, ignore_errors=True)
 
 
+def read_bytes(file: dict) -> bytes:
+    """A stored file's real contents (decrypted)."""
+    return encryption.dec_bytes(disk_path(file["conversation_id"], file["id"]).read_bytes())
+
+
 def read_text(file: dict) -> str | None:
     """Return a file's contents as text, or None if it isn't a text-like file (e.g. an image)."""
     path = disk_path(file["conversation_id"], file["id"])
@@ -83,12 +90,12 @@ def read_text(file: dict) -> str | None:
         try:
             from pypdf import PdfReader
 
-            reader = PdfReader(str(path))
+            reader = PdfReader(io.BytesIO(read_bytes(file)))
             return "\n\n".join((page.extract_text() or "") for page in reader.pages).strip()
         except Exception as e:
             return f"[Could not read this PDF: {e}]"
 
-    data = path.read_bytes()
+    data = read_bytes(file)
     # A quick test for "is this a binary file?": binary files almost always contain zero bytes.
     if b"\x00" in data[:8000]:
         return None

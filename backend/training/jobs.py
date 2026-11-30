@@ -373,6 +373,9 @@ async def run_job(job: dict):
         job["error"] = msg
         job["log"].append(msg)
     finally:
+        # The trainer needs your examples as plain-text files while it runs. Remove them
+        # afterwards, so the only lasting copy is the encrypted one in the database.
+        shutil.rmtree(data_dir, ignore_errors=True)
         job["finished_at"] = time.time()
         job.pop("task", None)
 

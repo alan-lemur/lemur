@@ -10,8 +10,10 @@ The Files API, used by the Context panel in Chat.
   GET    /api/files/{file_id}/text       -> the file as plain text (PDFs get their text pulled out)
 """
 
+from urllib.parse import quote
+
 from fastapi import APIRouter, File, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import Response
 from pydantic import BaseModel
 
 import database
@@ -66,13 +68,13 @@ def delete(file_id: str):
 @router.get("/files/{file_id}/raw")
 def raw(file_id: str, download: bool = False):
     f = _get_or_404(file_id)
-    path = file_store.disk_path(f["conversation_id"], f["id"])
+    # Files are stored encrypted, so decrypt before sending to the page.
     # "inline" shows the file in the browser; "attachment" downloads it.
-    return FileResponse(
-        path,
+    name = quote(f["name"].split("/")[-1])
+    return Response(
+        file_store.read_bytes(f),
         media_type=f["mime"],
-        filename=f["name"].split("/")[-1],
-        content_disposition_type="attachment" if download else "inline",
+        headers={"Content-Disposition": f"{'attachment' if download else 'inline'}; filename*=UTF-8''{name}"},
     )
 
 

@@ -21,6 +21,7 @@ import re
 import time
 
 import database
+import encryption
 
 MAX_ROWS = 20_000
 
@@ -49,7 +50,7 @@ def log(category: str, action: str, detail: str = "", status: str = "") -> None:
         with database.get_connection() as conn:
             conn.execute(
                 "INSERT INTO activity (ts, category, action, detail, status) VALUES (?, ?, ?, ?, ?)",
-                (time.time(), category, action, _scrub(detail), status),
+                (time.time(), category, action, encryption.enc(_scrub(detail)), status),  # details are encrypted
             )
             # Trim old rows now and then (every ~500 inserts) to stay under MAX_ROWS.
             if conn.execute("SELECT last_insert_rowid() % 500").fetchone()[0] == 0:
@@ -65,16 +66,21 @@ def search(q: str = "", category: str = "", limit: int = 300, before_id: int | N
     if category:
         sql += " AND category = ?"
         args.append(category)
-    if q:
-        sql += " AND (action LIKE ? OR detail LIKE ? OR status LIKE ?)"
-        args += [f"%{q}%"] * 3
     if before_id:
         sql += " AND id < ?"
         args.append(before_id)
-    sql += " ORDER BY id DESC LIMIT ?"
-    args.append(max(1, min(limit, 2000)))
+    sql += " ORDER BY id DESC"
+    limit = max(1, min(limit, 2000))
+    if not q:
+        sql += f" LIMIT {limit}"
     with database.get_connection() as conn:
-        return [dict(r) for r in conn.execute(sql, args).fetchall()]
+        rows = [dict(r) for r in conn.execute(sql, args).fetchall()]
+    if q:
+        # Details are encrypted in the database, so the database can't search them.
+        # Instead we search here, after they've been decrypted.
+        needle = q.lower()
+        rows = [r for r in rows if needle in f"{r['action']} {r['detail'] or ''} {r['status'] or ''}".lower()][:limit]
+    return rows
 
 
 def export_csv(q: str = "", category: str = "") -> str:

@@ -8,5 +8,6 @@ httpx            # makes web requests (we use it to talk to Ollama)
 anthropic        # official library for Claude (only used if you add an API key)
 python-multipart # lets FastAPI accept file uploads (used in Phase 2)
 pypdf            # reads the text out of PDF files you upload
+cryptography     # encrypts your chats and files on disk (see encryption.py)
 mlx-lm; sys_platform == "darwin" and platform_machine == "arm64"  # fine-tuning on Apple Silicon (Phase 6)
 pywebview; sys_platform == "darwin"  # the native Mac window for the Lemur app

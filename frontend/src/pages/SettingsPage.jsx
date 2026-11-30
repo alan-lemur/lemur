@@ -16,7 +16,7 @@ import ModelPicker from "../components/ModelPicker.jsx";
 import {
   getSettings, listModels, updateSettings, getAuthStatus, logout, changePassword, setNetworkAccess,
   listBackups, createBackup, restoreBackup, revealBackups, getSafeMode, setSafeMode,
-  getPrivacy, setAutoDelete, deleteAllData,
+  getPrivacy, setAutoDelete, deleteAllData, showRecoveryKey, importRecoveryKey,
 } from "../api.js";
 
 export default function SettingsPage() {
@@ -591,6 +591,8 @@ function PrivacyCard() {
         <p className="w-full text-xs text-zinc-500">Applies to the Chat section. Lemur checks when it opens and once an hour. Deleted chats can't be recovered (except from a backup).</p>
       </div>
 
+      <EncryptionSection privacy={privacy} onChanged={() => getPrivacy().then(setPrivacy)} />
+
       {!showDelete ? (
         <button
           onClick={() => setShowDelete(true)}
@@ -631,5 +633,83 @@ function PrivacyCard() {
         </div>
       )}
     </Card>
+  );
+}
+
+// ---- Encryption: show / enter the recovery key (backend/encryption.py) ----------------
+function EncryptionSection({ privacy, onChanged }) {
+  const [password, setPassword] = useState("");
+  const [key, setKey] = useState("");
+  const [entered, setEntered] = useState("");
+  const [error, setError] = useState("");
+
+  async function reveal() {
+    setError("");
+    try {
+      setKey((await showRecoveryKey(password)).recovery_key);
+      setPassword("");
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+
+  async function submitKey() {
+    setError("");
+    try {
+      await importRecoveryKey(entered);
+      window.alert("Recovery key accepted. Lemur will reload.");
+      window.location.reload();
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+
+  return (
+    <div className="mb-5 border-b border-zinc-200 pb-5 text-sm text-zinc-800">
+      <p className="flex items-center gap-1.5 font-medium">
+        <ShieldCheck size={15} className="text-emerald-600" /> Encryption: {privacy.encryption ? "ON" : "starting…"}
+      </p>
+      <p className="mb-3 mt-0.5 text-xs text-zinc-500">
+        Your chats, canvases, approvals, training examples, Activity details, Context files, and backups are encrypted with a key kept in your
+        Mac's Keychain. A copy of Lemur's data (or a backup zip) can't be read without it.
+      </p>
+
+      {privacy.needs_recovery_key ? (
+        <div className="space-y-2 rounded-xl border border-red-300 bg-red-50 p-3">
+          <p className="font-semibold text-red-900">This Mac doesn't have the key for your encrypted data.</p>
+          <p className="text-xs text-red-800">Paste the recovery key you saved earlier. Until then, your old chats show as "Encrypted".</p>
+          <div className="flex gap-2">
+            <input value={entered} onChange={(e) => setEntered(e.target.value)} placeholder="Recovery key (44 characters)" className="flex-1 rounded-lg border border-red-200 bg-white px-3 py-2 font-mono text-xs outline-none" />
+            <button onClick={submitKey} disabled={!entered.trim()} className="rounded-lg bg-red-600 px-3 py-2 text-white disabled:opacity-40">
+              Unlock
+            </button>
+          </div>
+        </div>
+      ) : key ? (
+        <div className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-3">
+          <p className="text-xs font-medium text-amber-900">
+            Your recovery key. Save it in a password manager or write it down. Anyone with it AND a copy of your data can read it, so keep it private.
+          </p>
+          <code className="block select-all break-all rounded bg-white p-2 font-mono text-xs text-zinc-900">{key}</code>
+          <div className="flex gap-2">
+            <button onClick={() => navigator.clipboard?.writeText(key)} className="rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs hover:bg-amber-100">
+              Copy
+            </button>
+            <button onClick={() => setKey("")} className="rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs hover:bg-amber-100">
+              Hide
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
+          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Your password" className="flex-1 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 outline-none" />
+          <button onClick={reveal} disabled={!password} className="rounded-lg border border-zinc-300 px-3 py-2 hover:bg-zinc-200 disabled:opacity-40">
+            Show recovery key
+          </button>
+          <p className="w-full text-xs text-zinc-500">You'll need it to restore a backup on another Mac (or after erasing this one).</p>
+        </div>
+      )}
+      {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
+    </div>
   );
 }

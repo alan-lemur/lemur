@@ -96,6 +96,8 @@ export const setSafeMode = (on, password = "") => request("POST", "/api/safe-mod
 // ---- Privacy (backend/privacy.py) -------------------------------------------
 export const getPrivacy = () => request("GET", "/api/privacy");
 export const setAutoDelete = (days) => request("PUT", "/api/privacy", { auto_delete_days: days });
+export const showRecoveryKey = (password) => request("POST", "/api/encryption/recovery-key", { password });
+export const importRecoveryKey = (key) => request("POST", "/api/encryption/import", { recovery_key: key });
 export const deleteAllData = (password, confirm, alsoBackups) =>
   request("POST", "/api/delete-all", { password, confirm, also_backups: alsoBackups });
 

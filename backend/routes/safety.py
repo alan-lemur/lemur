@@ -19,6 +19,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel
 
 import activity
+import encryption
 import privacy
 import safety
 import security
@@ -75,7 +76,39 @@ class DeleteAllBody(BaseModel):
 
 @router.get("/privacy")
 def get_privacy():
-    return {"auto_delete_days": privacy.auto_delete_days(), "choices": privacy.AUTO_DELETE_CHOICES}
+    import database
+    return {
+        "auto_delete_days": privacy.auto_delete_days(), "choices": privacy.AUTO_DELETE_CHOICES,
+        "encryption": database.get_setting("encryption") == "on",
+        "needs_recovery_key": encryption.needs_recovery_key(),
+    }
+
+
+class PasswordOnly(BaseModel):
+    password: str
+
+
+class RecoveryKeyBody(BaseModel):
+    recovery_key: str
+
+
+@router.post("/encryption/recovery-key")
+def show_recovery_key(body: PasswordOnly):
+    """Your data key, written out so you can restore on another Mac. Needs your password."""
+    if not security.check_password(body.password):
+        raise HTTPException(400, "Wrong password.")
+    activity.log("security", "Recovery key shown")
+    return {"recovery_key": encryption.recovery_key()}
+
+
+@router.post("/encryption/import")
+def import_recovery_key(body: RecoveryKeyBody):
+    try:
+        encryption.import_recovery_key(body.recovery_key)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    activity.log("security", "Recovery key entered")
+    return {"ok": True, "needs_recovery_key": encryption.needs_recovery_key()}
 
 
 @router.put("/privacy")
