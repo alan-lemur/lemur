@@ -37,7 +37,7 @@ import chain
 import database
 from code_tools import agent
 from code_tools import project as proj
-from code_tools import sandbox
+from code_tools import sandbox, snapshots
 from code_tools.risk import assess, assess_command
 from code_tools.sandbox import SafetyError
 
@@ -259,7 +259,19 @@ async def decide(action_id: str, body: Decision):
             409, "This is a high-risk action (" + ", ".join(risk["reasons"]) + "). Tick \"I understand\" on its card to approve it."
         )
 
+    # Safety net: snapshot the whole project right before an approved AI change,
+    # so "Undo last AI change" can put it back (code_tools/snapshots.py).
+    snapshot_note = None
+    if body.approve:
+        label = f'AI edit of {a["path"]}' if a["type"] == "write_file" else f'AI command: {a["command"]}'
+        try:
+            snapshots.take(project["id"], root, label[:200])
+        except Exception as e:  # e.g. git missing: still let you decide, but say so
+            snapshot_note = f"Couldn't take an undo snapshot ({e}). This change can't be undone with the Undo button."
+
     async def stream():
+        if snapshot_note:
+            yield _event(type="output", text=f"\n[{snapshot_note}]\n")
         if not body.approve:
             database.update_action(a["id"], status="rejected")
         elif a["type"] == "write_file":
@@ -292,6 +304,26 @@ async def decide(action_id: str, body: Decision):
         yield _event(type="action", action=agent.with_extras(database.get_action(a["id"])))
 
     return _ndjson(stream())
+
+
+# ---- Undo last AI change -------------------------------------------------------
+@router.get("/projects/{project_id}/undo")
+def undo_info(project_id: str):
+    """What the Undo button would undo (or null if nothing)."""
+    _project_and_root(project_id)
+    return {"next": snapshots.last_undoable(project_id)}
+
+
+@router.post("/projects/{project_id}/undo")
+def undo(project_id: str):
+    p, root = _project_and_root(project_id)
+    if sandbox.RUNNING.get(p["id"]):
+        raise HTTPException(400, "A command is still running. Stop it first, then undo.")
+    try:
+        result = snapshots.undo_last(p["id"], root)
+    except snapshots.SnapshotError as e:
+        raise HTTPException(400, str(e))
+    return {**result, "next": snapshots.last_undoable(p["id"])}
 
 
 # ---- Terminal (your own commands) -------------------------------------------

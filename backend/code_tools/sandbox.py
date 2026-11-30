@@ -26,6 +26,7 @@ MAX_OUTPUT_CHARS = 200_000  # stop collecting output after this much (keeps memo
 # Folders that would be dangerous to hand to the AI as a "project".
 APP_DIR = Path(__file__).resolve().parents[2]  # the ai-workspace folder itself
 HOME = Path.home().resolve()
+SHIMS_DIR = Path(__file__).resolve().parent / "shims"  # Lemur's safe replacements for risky commands
 
 
 class SafetyError(Exception):
@@ -114,6 +115,11 @@ async def run_command(project_id: str, root: Path, command: str):
     """
     env = dict(os.environ)
     env.update({"NO_COLOR": "1", "FORCE_COLOR": "0", "TERM": "dumb", "CI": "1", "PAGER": "cat", "GIT_PAGER": "cat"})
+    # Put Lemur's safe "rm" (shims/rm) first in line, so deleting moves files to
+    # the project's .lemur_trash folder instead of erasing them (see trash.py).
+    env["PATH"] = str(SHIMS_DIR) + os.pathsep + env.get("PATH", "/usr/bin:/bin")
+    env["LEMUR_PROJECT_ROOT"] = str(root)
+    env["LEMUR_TRASH_DIR"] = str(root / ".lemur_trash")
 
     proc = await asyncio.create_subprocess_exec(
         SANDBOX_EXEC, "-p", _sandbox_profile(root), "/bin/bash", "-c", command,

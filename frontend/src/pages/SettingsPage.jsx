@@ -5,12 +5,14 @@
     - pick the active model
     - paste in an optional Claude API key to use cloud models
     - log out, change your password, and turn network access on/off (Security card)
+    - back up and restore your chats, canvases, settings, and model versions
 */
 import { useEffect, useState } from "react";
-import { CheckCircle2, XCircle, KeyRound, RefreshCw, ShieldAlert, LogOut } from "lucide-react";
+import { CheckCircle2, XCircle, KeyRound, RefreshCw, ShieldAlert, LogOut, Archive, RotateCcw, FolderOpen } from "lucide-react";
 import ModelPicker from "../components/ModelPicker.jsx";
 import {
   getSettings, listModels, updateSettings, getAuthStatus, logout, changePassword, setNetworkAccess,
+  listBackups, createBackup, restoreBackup, revealBackups,
 } from "../api.js";
 
 export default function SettingsPage() {
@@ -127,6 +129,7 @@ export default function SettingsPage() {
         </Card>
 
         <SecurityCard />
+        <BackupCard />
       </div>
     </div>
   );
@@ -255,6 +258,101 @@ function SecurityCard() {
 
         {message.text && <p className={`text-xs ${message.ok ? "text-emerald-600" : "text-red-600"}`}>{message.text}</p>}
       </div>
+    </Card>
+  );
+}
+
+// ---- Backup & Restore ------------------------------------------------------------
+function BackupCard() {
+  const [data, setData] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState({ text: "", ok: true });
+
+  const load = () => listBackups().then(setData).catch((e) => setMessage({ text: e.message, ok: false }));
+  useEffect(() => {
+    load();
+  }, []);
+
+  async function backUp() {
+    setBusy(true);
+    try {
+      const b = await createBackup();
+      setMessage({ text: `Backed up to ${b.name}.`, ok: true });
+      load();
+    } catch (e) {
+      setMessage({ text: e.message, ok: false });
+    }
+    setBusy(false);
+  }
+
+  async function restore(b) {
+    const when = new Date(b.created_at * 1000).toLocaleString();
+    if (
+      !window.confirm(
+        `Restore the backup from ${when}?\n\nYour current chats, canvases, training examples, and settings will be REPLACED by the ones in this backup. ` +
+          "Lemur makes a \"before-restore\" backup first, so you can switch back. Your password and Claude key stay as they are now."
+      )
+    )
+      return;
+    setBusy(true);
+    try {
+      await restoreBackup(b.name);
+      window.alert("Restored. Lemur will now reload.");
+      window.location.reload();
+    } catch (e) {
+      setMessage({ text: e.message, ok: false });
+      setBusy(false);
+    }
+  }
+
+  const size = (n) => (n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
+  const what = (c) => (c ? `${c.chats} chats, ${c.canvases} canvases, ${c.training_examples} training examples, ${c.model_versions} model versions` : "");
+
+  return (
+    <Card
+      title="Backup & Restore"
+      subtitle="Saves your chats, canvases, training examples, model versions (LoRA add-ons), settings, and Context files into one .zip. Passwords and API keys are never included."
+    >
+      <div className="mb-3 flex flex-wrap gap-2">
+        <button
+          onClick={backUp}
+          disabled={busy}
+          className="flex items-center gap-1.5 rounded-lg bg-orange-500 px-4 py-2 text-sm font-medium text-white hover:bg-orange-600 disabled:opacity-50"
+        >
+          <Archive size={14} /> {busy ? "Working…" : "Back up now"}
+        </button>
+        <button onClick={() => revealBackups()} className="flex items-center gap-1.5 rounded-lg border border-zinc-300 px-3 py-2 text-sm text-zinc-700 hover:bg-zinc-200">
+          <FolderOpen size={14} /> Show in Finder
+        </button>
+      </div>
+      {data && <p className="mb-2 text-xs text-zinc-500">Saved in {data.folder}</p>}
+      {data?.backups.length === 0 && <p className="text-sm text-zinc-500">No backups yet.</p>}
+      <ul className="divide-y divide-zinc-100">
+        {data?.backups.slice(0, 10).map((b) => (
+          <li key={b.name} className="flex items-center gap-3 py-2 text-sm">
+            <div className="min-w-0 flex-1">
+              <p className="text-zinc-800">
+                {new Date(b.created_at * 1000).toLocaleString()}
+                {b.kind === "before-restore" && <span className="ml-2 rounded bg-zinc-100 px-1.5 py-0.5 text-[11px] text-zinc-600">auto, before a restore</span>}
+                {b.broken && <span className="ml-2 text-[11px] text-red-600">damaged</span>}
+              </p>
+              <p className="truncate text-xs text-zinc-500">
+                {size(b.size)} · {what(b.counts)}
+              </p>
+            </div>
+            {!b.broken && (
+              <button
+                onClick={() => restore(b)}
+                disabled={busy}
+                className="flex items-center gap-1 rounded-md border border-zinc-300 px-2.5 py-1 text-xs text-zinc-700 hover:bg-zinc-200 disabled:opacity-50"
+              >
+                <RotateCcw size={12} /> Restore
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      {message.text && <p className={`mt-2 text-xs ${message.ok ? "text-emerald-600" : "text-red-600"}`}>{message.text}</p>}
     </Card>
   );
 }

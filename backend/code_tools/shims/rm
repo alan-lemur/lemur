@@ -1,0 +1,60 @@
+#!/bin/bash
+# =============================================================================
+# WHAT THIS FILE DOES:
+# Lemur's safe "rm". Inside the Code Builder, commands find THIS rm before the
+# real one, so `rm notes.txt` or `rm -rf build` MOVES the files into the
+# project's .lemur_trash/<date-time>/ folder instead of erasing them.
+# Files can be dragged back out of .lemur_trash any time.
+#
+# It only handles files inside the project (the sandbox blocks the rest anyway).
+# Files already in .lemur_trash are deleted for real, so emptying the trash works.
+# =============================================================================
+
+root="${LEMUR_PROJECT_ROOT:?}"
+stamp_dir="${LEMUR_TRASH_DIR:?}/$(date +%Y-%m-%d_%H-%M-%S)"
+
+force=0; recursive=0; dir_ok=0; endopts=0; files=()
+for a in "$@"; do
+  if [ $endopts = 0 ] && [ "$a" = "--" ]; then endopts=1; continue; fi
+  if [ $endopts = 0 ] && [[ "$a" == -?* ]]; then
+    [[ "$a" == *f* ]] && force=1
+    [[ "$a" == *[rR]* || "$a" == "--recursive" ]] && recursive=1
+    [[ "$a" == *d* ]] && dir_ok=1
+    continue
+  fi
+  files+=("$a")
+done
+
+if [ ${#files[@]} = 0 ]; then
+  [ $force = 1 ] && exit 0
+  echo "usage: rm [-f | -i] [-dIPRrvWx] file ..." >&2; exit 64
+fi
+
+status=0; moved=0
+for f in "${files[@]}"; do
+  case "$(basename -- "$f")" in
+    .|..) echo "rm: \".\" and \"..\" may not be removed" >&2; status=1; continue ;;
+  esac
+  if [ ! -e "$f" ] && [ ! -L "$f" ]; then
+    [ $force = 1 ] || { echo "rm: $f: No such file or directory" >&2; status=1; }
+    continue
+  fi
+  if [ -d "$f" ] && [ ! -L "$f" ] && [ $recursive = 0 ] && [ $dir_ok = 0 ]; then
+    echo "rm: $f: is a directory" >&2; status=1; continue
+  fi
+  # Full real path of the item (without following it if it's a shortcut/symlink).
+  abs="$(cd "$(dirname -- "$f")" 2>/dev/null && pwd -P)/$(basename -- "$f")"
+  case "$abs" in
+    "$root"/.lemur_trash|"$root"/.lemur_trash/*)
+      /bin/rm -rf -- "$f" ;;                       # emptying the trash: delete for real
+    "$root"/*)
+      rel="${abs#"$root"/}"
+      dest="$stamp_dir/$rel"
+      n=1; while [ -e "$dest" ] || [ -L "$dest" ]; do dest="$stamp_dir/$rel.$n"; n=$((n+1)); done
+      if mkdir -p "$(dirname -- "$dest")" && mv -- "$f" "$dest"; then moved=1; else status=1; fi ;;
+    *)
+      echo "rm: $f: outside the project folder, not removed" >&2; status=1 ;;
+  esac
+done
+[ $moved = 1 ] && echo "(Lemur moved the deleted files to .lemur_trash, so you can get them back.)" >&2
+exit $status

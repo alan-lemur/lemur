@@ -77,6 +77,12 @@ export const changePassword = (currentPassword, newPassword) =>
   request("POST", "/api/auth/password", { current_password: currentPassword, new_password: newPassword });
 export const setNetworkAccess = (password, on) => request("POST", "/api/auth/network", { password, on });
 
+// ---- Backup & Restore (backend/backup.py) --------------------------------
+export const listBackups = () => request("GET", "/api/backups");
+export const createBackup = () => request("POST", "/api/backups");
+export const restoreBackup = (name) => request("POST", "/api/backups/restore", { name });
+export const revealBackups = () => request("POST", "/api/backups/reveal");
+
 // ---- Settings & models ---------------------------------------------------
 export const getSettings = () => request("GET", "/api/settings");
 export const updateSettings = (changes) => request("PUT", "/api/settings", changes);
@@ -166,6 +172,9 @@ export const continueCodeAgent = (id, conversationId, openFile, onEvent, signal)
 // confirmHighRisk: true only after you ticked "I understand" on a red (high-risk) card.
 export const decideAction = (actionId, approve, onEvent, confirmHighRisk = false) =>
   streamNdjson(`/api/code/actions/${actionId}/decide`, { approve, confirm_high_risk: confirmHighRisk }, onEvent);
+// Undo last AI change (backend/code_tools/snapshots.py)
+export const getUndoInfo = (id) => request("GET", `/api/code/projects/${id}/undo`);
+export const undoLastAiChange = (id) => request("POST", `/api/code/projects/${id}/undo`);
 export const runTerminalCommand = (id, command, onEvent, confirmHighRisk = false) =>
   streamNdjson(`/api/code/projects/${id}/terminal`, { command, confirm_high_risk: confirmHighRisk }, onEvent);
 

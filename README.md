@@ -203,6 +203,7 @@ Everything saves automatically. The menu at the top-left renames, switches, crea
   3. Commands stop after **2 minutes** and can't wait for keyboard input.
 - **Risky actions are shown in red.** Each approval card says in plain English what it will do. Deleting files, `sudo`, `chmod`, touching secrets (like `~/.ssh`) or system folders, sending data off your Mac, and "download and run" commands are high-risk: their **Approve** button stays locked until you tick **"I understand"**, and **Approve all** skips them. Commands you type in the terminal yourself get the same check.
 - **Outside content is labeled "untrusted."** Files, command output, and other AI steps are wrapped in `<untrusted_data>` markers, and the AI is told never to follow instructions found inside them. (A model can still be fooled, which is why your approvals stay in charge.)
+- **You can undo the AI.** Lemur snapshots a project right before every AI change you approve. **Undo last AI change** (top of the Code Builder) puts the files back; click again to go further back. Files deleted with `rm` (by the AI or you) go to the project's `.lemur_trash` folder instead of disappearing.
 - **Nothing changes without your click.** Every file change shows a before/after diff and every command is shown in full, and both wait for **Approve**. This also applies in the middle of an Assembly Line run.
 - **Folders that are too broad are refused**: your whole home folder, Desktop, Documents, Downloads, and any folder that contains this app itself.
 
@@ -220,11 +221,13 @@ Everything lives in the **`data`** folder inside Lemur's folder:
 | Downloaded base models for training | `data/models/` |
 | Lemur app's log (useful when something goes wrong) | `data/logs/lemur.log` |
 | The window's remembered state (last open chat, panel layout) | `data/webview/` |
+| Undo snapshots of your Code Builder projects | `data/snapshots/` (separate from your project's own git) |
+| Backups made in Settings → Backup & Restore | `~/Lemur-backups/` (in your home folder, outside Lemur's folder) |
 | Your trained models themselves | inside Ollama (see them with `ollama list`) |
 
-Code Builder projects stay in **their own folders**, wherever you chose them.
+Code Builder projects stay in **their own folders**, wherever you chose them. Files deleted there go to the project's **`.lemur_trash`** folder, where you can drag them back out.
 
-**Back up**: copy the `data` folder somewhere safe while the app is stopped.
+**Back up**: in **Settings → Backup & Restore**, click **Back up now**. Restoring a backup first makes an automatic "before-restore" backup, so you can switch back. Backups never include your password or Claude key.
 
 **Start completely fresh** (moves your data to the Trash, so you can still get it back). Quit Lemur, go to Lemur's folder in Terminal ([Step 4](#step-4-go-to-lemurs-folder-in-terminal)), then:
 

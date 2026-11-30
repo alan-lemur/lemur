@@ -59,6 +59,8 @@ def flat_list(root: Path, limit: int = 400) -> list[str]:
         for it in items:
             if len(out) >= limit:
                 return
+            if it["path"] == ".lemur_trash":
+                continue  # the AI doesn't need to see deleted files
             if it["type"] == "file":
                 out.append(it["path"])
             else:

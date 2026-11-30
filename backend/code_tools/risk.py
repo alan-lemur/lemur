@@ -77,7 +77,7 @@ def _describe_command(cmd: str) -> str:
         (r"^mkdir\s+(-p\s+)?(.+)", lambda m: f"Creates the folder(s): {m.group(2)}."),
         (r"^(ls|tree)\b", lambda m: "Lists files (read-only)."),
         (r"^(cat|head|tail|less|wc)\s+(.+)", lambda m: f"Shows the contents of {m.group(2)} (read-only)."),
-        (r"^rm\s+(-\w+\s+)*(.+)", lambda m: f"Permanently deletes: {m.group(2)}. Deleted files do NOT go to the Trash."),
+        (r"^rm\s+(-\w+\s+)*(.+)", lambda m: f"Deletes: {m.group(2)}. (Lemur moves them to the project's .lemur_trash folder, so they can be recovered.)"),
         (r"^git\s+init\b", lambda m: "Starts tracking this folder's history with git."),
         (r"^git\s+status\b", lambda m: "Shows which files changed (read-only)."),
         (r"^git\s+push\b", lambda m: "Uploads your commits to an online repository like GitHub."),

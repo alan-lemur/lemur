@@ -17,14 +17,17 @@
     conversationId  - which AI chat to show in the right panel
     onNewChat       - called when "New chat" is clicked in the AI panel
     onSwitchProject - (optional) shows a "Switch project" button
+
+  The "Undo last AI change" button in the project bar puts the folder back the way it
+  was right before the most recent AI change you approved (see backend/code_tools/snapshots.py).
 */
 import { useCallback, useEffect, useState } from "react";
-import { FolderGit2, ArrowLeftRight } from "lucide-react";
+import { FolderGit2, ArrowLeftRight, Undo2 } from "lucide-react";
 import FileTree from "./FileTree.jsx";
 import CodeEditor from "./CodeEditor.jsx";
 import AgentChat from "./AgentChat.jsx";
 import TerminalPanel, { useTerminal } from "./TerminalPanel.jsx";
-import { getProjectTree, readProjectFile, saveProjectFile } from "../../api.js";
+import { getProjectTree, readProjectFile, saveProjectFile, getUndoInfo, undoLastAiChange } from "../../api.js";
 
 export default function CodeWorkspace({ project, conversationId, onNewChat, onSwitchProject }) {
   const [tree, setTree] = useState([]);
@@ -86,9 +89,34 @@ export default function CodeWorkspace({ project, conversationId, onNewChat, onSw
     }
   }
 
+  // What "Undo last AI change" would undo (null = nothing to undo).
+  const [undoNext, setUndoNext] = useState(null);
+  const refreshUndo = useCallback(() => {
+    getUndoInfo(project.id).then((r) => setUndoNext(r.next)).catch(() => {});
+  }, [project.id]);
+  useEffect(refreshUndo, [refreshUndo]);
+
+  async function undo() {
+    if (!undoNext) return;
+    const warning = dirty ? "\n\nYou have unsaved edits in the editor. They'll be kept in the editor, not saved." : "";
+    if (!window.confirm(`Undo the last AI change?\n\n"${undoNext.label}"\n\nFiles go back to how they were just before it. Files it created are moved to .lemur_trash, not deleted.${warning}`)) return;
+    try {
+      const r = await undoLastAiChange(project.id);
+      const bits = [];
+      if (r.restored.length) bits.push(`restored ${r.restored.join(", ")}`);
+      if (r.trashed.length) bits.push(`moved ${r.trashed.join(", ")} to .lemur_trash`);
+      setNotice(`Undid "${r.label}": ${bits.join("; ") || "no files had changed"}.`);
+      setUndoNext(r.next);
+      onFilesChanged([]);
+    } catch (e) {
+      setNotice(e.message);
+    }
+  }
+
   // Called after approved AI changes or commands.
   async function onFilesChanged(paths) {
     refreshTree();
+    refreshUndo();
     if (openPath && (paths.length === 0 || paths.includes(openPath))) {
       try {
         const r = await readProjectFile(project.id, openPath);
@@ -113,6 +141,14 @@ export default function CodeWorkspace({ project, conversationId, onNewChat, onSw
         <span className="font-medium text-zinc-900">{project.name}</span>
         <span className="truncate text-xs text-zinc-400">{project.path}</span>
         <div className="flex-1" />
+        <button
+          onClick={undo}
+          disabled={!undoNext}
+          title={undoNext ? `Undo: ${undoNext.label}` : "Nothing to undo yet"}
+          className="flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-zinc-600 hover:bg-zinc-200 hover:text-zinc-900 disabled:opacity-40 disabled:hover:bg-transparent"
+        >
+          <Undo2 size={13} /> Undo last AI change
+        </button>
         {onSwitchProject && (
           <button onClick={onSwitchProject} className="flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-zinc-600 hover:bg-zinc-200 hover:text-zinc-900">
             <ArrowLeftRight size={13} /> Switch project
