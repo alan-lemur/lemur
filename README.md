@@ -142,6 +142,7 @@ The same model menu also sits at the top-right of every chat.
 - **New chat** starts fresh. Hover a chat in the list to rename ✏️ or delete 🗑 it. Chats are saved automatically.
 - **Organize your chats.** Hover a chat for ⭐ **Pin** (pinned chats sit at the top), **Move** (into a project or folder), rename, and delete. You can also drag a chat onto a project or folder.
   - **Projects** (💼 button next to New chat) group related chats. A project can hold **folders**, and its **+** starts a new chat inside it.
+  - **Project files**: open any chat in a project and use **Add files to the project** in the Context panel. Every chat in that project can read them (purple "project" tag), which is handy for notes or documents you use again and again. The 👁 eye turns one off for the whole project. If the AI rewrites a project file, its new version is saved to that chat only, so the shared copy stays as you left it.
   - **Folders** (📁 button) can sit inside a project or on their own.
   - Deleting a project or folder never deletes chats: they move up a level. Pinned chats are never auto-deleted.
 - **Context panel** (right side, toggle with ⇥):

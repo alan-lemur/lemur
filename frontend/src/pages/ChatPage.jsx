@@ -12,6 +12,7 @@
   You can also DRAG a chat onto a project or folder to move it there,
   or onto "Chats" to take it out again.
   Deleting a project or folder never deletes chats: they move up a level.
+  A project's shared files show in the Context panel of every chat inside it.
 */
 import { useEffect, useRef, useState } from "react";
 import {
@@ -303,7 +304,13 @@ export default function ChatPage() {
           </div>
         )}
         <div className="min-h-0 flex-1">
-          <ChatSession conversationId={activeId} onConversationCreated={onConversationCreated} onActivity={refresh} newChatPlace={newChatPlace} />
+          <ChatSession
+            conversationId={activeId}
+            onConversationCreated={onConversationCreated}
+            onActivity={refresh}
+            newChatPlace={newChatPlace}
+            project={place?.pid ? { id: place.pid, name: projectName(place.pid) } : null}
+          />
         </div>
       </div>
     </div>

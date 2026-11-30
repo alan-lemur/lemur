@@ -69,10 +69,15 @@ export const fileRawUrl = (fileId) => `/api/files/${fileId}/raw`;
 export const fileDownloadUrl = (fileId) => `/api/files/${fileId}/raw?download=true`;
 
 // Uploads use "FormData", the browser's standard way of sending files.
-export async function uploadFiles(convId, fileList) {
+export const uploadFiles = (convId, fileList) => uploadTo(`/api/conversations/${convId}/files`, fileList);
+// A chat project's own files, shared by every chat in it (turn on/off and delete with the calls above).
+export const listProjectFiles = (projectId) => request("GET", `/api/chat-org/projects/${projectId}/files`);
+export const uploadProjectFiles = (projectId, fileList) => uploadTo(`/api/chat-org/projects/${projectId}/files`, fileList);
+
+async function uploadTo(url, fileList) {
   const form = new FormData();
   for (const f of fileList) form.append("files", f);
-  const res = await fetch(`/api/conversations/${convId}/files`, { method: "POST", body: form });
+  const res = await fetch(url, { method: "POST", body: form });
   noticeLoggedOut(res);
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));

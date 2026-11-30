@@ -2,8 +2,8 @@
 WHAT THIS FILE DOES:
 The API for organizing the Chat section into PROJECTS and FOLDERS.
 
-  - A chat project groups related chats. (Batch 2 adds context files that every
-    chat in the project can read.) It's separate from Code Builder's projects.
+  - A chat project groups related chats, and has its own context files that every
+    chat in the project can read. It's separate from Code Builder's projects.
   - A folder is a smaller group. It can sit inside a project or on its own.
   - Pinning a chat is done on the chat itself (PATCH /api/conversations/{id}).
 
@@ -13,16 +13,20 @@ Deleting a project or folder never deletes chats: they move up a level.
   POST   /api/chat-org/projects         -> new project      {name}
   PATCH  /api/chat-org/projects/{id}    -> rename project   {name}
   DELETE /api/chat-org/projects/{id}    -> delete project (its chats are kept)
+  GET    /api/chat-org/projects/{id}/files  -> the project's context files
+  POST   /api/chat-org/projects/{id}/files  -> upload files to the project
+         (turning one on/off, previewing and removing use /api/files/{file id}, see routes/files.py)
   POST   /api/chat-org/folders          -> new folder       {name, project_id?}
   PATCH  /api/chat-org/folders/{id}     -> rename folder    {name}
   DELETE /api/chat-org/folders/{id}     -> delete folder (its chats are kept)
 """
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, File, HTTPException, UploadFile
 from pydantic import BaseModel
 
 import activity
 import database
+import file_store
 
 router = APIRouter(prefix="/api/chat-org", tags=["chat-org"])
 
@@ -69,8 +73,27 @@ def delete_project(project_id: str):
     if not project:
         raise HTTPException(404, "Project not found")
     database.delete_chat_project(project_id)
+    file_store.delete_project_files(project_id)
     activity.log("chat", "Deleted chat project (chats kept)", project["name"])
     return {"ok": True}
+
+
+@router.get("/projects/{project_id}/files")
+def project_files(project_id: str):
+    return database.list_project_files(project_id)
+
+
+@router.post("/projects/{project_id}/files")
+async def upload_project_files(project_id: str, files: list[UploadFile] = File(...)):
+    if not database.get_chat_project(project_id):
+        raise HTTPException(404, "Project not found")
+    saved = []
+    for upload in files:
+        data = await upload.read()
+        if len(data) > file_store.MAX_UPLOAD_BYTES:
+            raise HTTPException(413, f"'{upload.filename}' is bigger than 20 MB.")
+        saved.append(file_store.add_project_file(project_id, upload.filename or "upload", data))
+    return saved
 
 
 @router.post("/folders")

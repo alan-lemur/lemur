@@ -209,6 +209,18 @@ def init_db():
                 created_at  REAL NOT NULL,
                 updated_at  REAL NOT NULL
             );
+            -- Context files that belong to a chat PROJECT: every chat in the project can read them.
+            -- Bytes live (encrypted) in data/files/project-<project id>/<file id>.
+            CREATE TABLE IF NOT EXISTS project_files (
+                id          TEXT PRIMARY KEY,
+                project_id  TEXT NOT NULL,
+                name        TEXT NOT NULL,
+                in_context  INTEGER NOT NULL DEFAULT 1,  -- 1 = chats in the project can see it
+                size        INTEGER NOT NULL,
+                mime        TEXT,
+                created_at  REAL NOT NULL,
+                updated_at  REAL NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS chat_folders (
                 id          TEXT PRIMARY KEY,
                 name        TEXT NOT NULL,        -- encrypted
@@ -344,11 +356,13 @@ def rename_chat_project(project_id, name):
 
 
 def delete_chat_project(project_id):
-    """Remove a project and its folders. Its chats are KEPT: they move back to the plain list."""
+    """Remove a project, its folders and its project files. Its chats are KEPT: they move
+    back to the plain list. (The caller also deletes the files' bytes from disk.)"""
     with get_connection() as conn:
         conn.execute("UPDATE conversations SET chat_project_id = NULL, folder_id = NULL WHERE chat_project_id = ?",
                      (project_id,))
         conn.execute("DELETE FROM chat_folders WHERE project_id = ?", (project_id,))
+        conn.execute("DELETE FROM project_files WHERE project_id = ?", (project_id,))
         conn.execute("DELETE FROM chat_projects WHERE id = ?", (project_id,))
 
 
@@ -499,6 +513,54 @@ def update_file(file_id, **changes):
 def delete_file(file_id):
     with get_connection() as conn:
         conn.execute("DELETE FROM files WHERE id = ?", (file_id,))
+
+
+# Project files: like the above, but owned by a chat project instead of one chat.
+# Their dicts carry "project_id" (and "source": "project"), which is how the rest of
+# the app tells them apart from a chat's own files.
+
+def list_project_files(project_id):
+    with get_connection() as conn:
+        rows = conn.execute(
+            "SELECT * FROM project_files WHERE project_id = ? ORDER BY created_at ASC", (project_id,)
+        ).fetchall()
+    return [_project_file_row(r) for r in rows]
+
+
+def get_project_file(file_id):
+    with get_connection() as conn:
+        row = conn.execute("SELECT * FROM project_files WHERE id = ?", (file_id,)).fetchone()
+    return _project_file_row(row) if row else None
+
+
+def add_project_file(project_id, name, size, mime):
+    now = time.time()
+    with get_connection() as conn:
+        file_id = new_id()
+        conn.execute(
+            "INSERT INTO project_files (id, project_id, name, in_context, size, mime, created_at, updated_at) "
+            "VALUES (?, ?, ?, 1, ?, ?, ?, ?)",
+            (file_id, project_id, name, size, mime, now, now),
+        )
+    return get_project_file(file_id)
+
+
+def set_project_file_in_context(file_id, in_context: bool):
+    with get_connection() as conn:
+        conn.execute("UPDATE project_files SET in_context = ?, updated_at = ? WHERE id = ?",
+                     (1 if in_context else 0, time.time(), file_id))
+
+
+def delete_project_file(file_id):
+    with get_connection() as conn:
+        conn.execute("DELETE FROM project_files WHERE id = ?", (file_id,))
+
+
+def _project_file_row(row):
+    d = dict(row)
+    d["in_context"] = bool(d["in_context"])
+    d["source"] = "project"
+    return d
 
 
 def _file_row(row):
