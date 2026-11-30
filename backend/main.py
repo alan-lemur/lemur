@@ -15,12 +15,14 @@ There are two ways it gets started:
 A "port" is a numbered door on your computer that programs use to talk to each other.
 """
 
+import asyncio
 from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
 import database
+import privacy
 import secrets_store
 import security
 from routes import auth, backup, canvas, chat, code, files, safety, settings, train
@@ -47,6 +49,12 @@ app.include_router(files.router)
 app.include_router(code.router)
 app.include_router(canvas.router)
 app.include_router(train.router)
+
+
+@app.on_event("startup")
+async def start_background_jobs():
+    """Things that run quietly while Lemur is open."""
+    asyncio.create_task(privacy.auto_delete_loop())  # delete old chats, if you turned that on
 
 
 @app.get("/api/health")

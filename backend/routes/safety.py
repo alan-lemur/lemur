@@ -7,6 +7,9 @@ The API for the Activity log, Safe mode, and Emergency Stop:
   GET  /api/safe-mode               -> {"on": true/false}
   POST /api/safe-mode               -> turn it on (anyone) or off (needs your password)
   POST /api/emergency-stop          -> stop everything that's running, right now
+  GET  /api/privacy                 -> the auto-delete setting
+  PUT  /api/privacy                 -> change it (and run it once right away)
+  POST /api/delete-all              -> erase all of Lemur's data (password + typing DELETE)
 """
 
 import time
@@ -16,6 +19,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel
 
 import activity
+import privacy
 import safety
 import security
 
@@ -57,3 +61,39 @@ def set_safe_mode(body: SafeModeBody):
 @router.post("/emergency-stop")
 def emergency_stop():
     return {"stopped": safety.emergency_stop()}
+
+
+class PrivacyBody(BaseModel):
+    auto_delete_days: int
+
+
+class DeleteAllBody(BaseModel):
+    password: str
+    confirm: str          # must be exactly "DELETE"
+    also_backups: bool = False
+
+
+@router.get("/privacy")
+def get_privacy():
+    return {"auto_delete_days": privacy.auto_delete_days(), "choices": privacy.AUTO_DELETE_CHOICES}
+
+
+@router.put("/privacy")
+def set_privacy(body: PrivacyBody):
+    if body.auto_delete_days not in privacy.AUTO_DELETE_CHOICES:
+        raise HTTPException(400, "Pick one of the listed options.")
+    import database
+    database.set_setting("auto_delete_days", str(body.auto_delete_days))
+    activity.log("data", "Auto-delete set", f"{body.auto_delete_days} days" if body.auto_delete_days else "off")
+    deleted = privacy.run_auto_delete()  # apply it right away
+    return {"auto_delete_days": body.auto_delete_days, "deleted_now": deleted}
+
+
+@router.post("/delete-all")
+async def delete_all(body: DeleteAllBody):
+    if body.confirm.strip() != "DELETE":
+        raise HTTPException(400, 'Type DELETE (in capitals) to confirm.')
+    if not security.check_password(body.password):
+        activity.log("security", "Delete-all refused: wrong password", "", "failed")
+        raise HTTPException(400, "Wrong password.")
+    return await privacy.delete_all(body.also_backups)

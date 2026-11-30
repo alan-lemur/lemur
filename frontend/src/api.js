@@ -93,6 +93,12 @@ export const activityExportUrl = (q = "", category = "") => `/api/activity/expor
 export const getSafeMode = () => request("GET", "/api/safe-mode");
 export const setSafeMode = (on, password = "") => request("POST", "/api/safe-mode", { on, password });
 
+// ---- Privacy (backend/privacy.py) -------------------------------------------
+export const getPrivacy = () => request("GET", "/api/privacy");
+export const setAutoDelete = (days) => request("PUT", "/api/privacy", { auto_delete_days: days });
+export const deleteAllData = (password, confirm, alsoBackups) =>
+  request("POST", "/api/delete-all", { password, confirm, also_backups: alsoBackups });
+
 // ---- Settings & models ---------------------------------------------------
 export const getSettings = () => request("GET", "/api/settings");
 export const updateSettings = (changes) => request("PUT", "/api/settings", changes);

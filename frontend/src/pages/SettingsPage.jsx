@@ -8,13 +8,15 @@
     - back up and restore your chats, canvases, settings, and model versions
     - turn Safe mode on/off (no commands, no internet, no plugins)
     - set the Assembly Line limits (max AI steps and minutes per run)
+    - privacy: auto-delete old chats, and "Delete all data"
 */
 import { useEffect, useState } from "react";
-import { CheckCircle2, XCircle, KeyRound, RefreshCw, ShieldAlert, LogOut, Archive, RotateCcw, FolderOpen, ShieldCheck } from "lucide-react";
+import { CheckCircle2, XCircle, KeyRound, RefreshCw, ShieldAlert, LogOut, Archive, RotateCcw, FolderOpen, ShieldCheck, Trash2 } from "lucide-react";
 import ModelPicker from "../components/ModelPicker.jsx";
 import {
   getSettings, listModels, updateSettings, getAuthStatus, logout, changePassword, setNetworkAccess,
   listBackups, createBackup, restoreBackup, revealBackups, getSafeMode, setSafeMode,
+  getPrivacy, setAutoDelete, deleteAllData,
 } from "../api.js";
 
 export default function SettingsPage() {
@@ -141,6 +143,7 @@ export default function SettingsPage() {
         <LimitsCard />
         <SecurityCard />
         <BackupCard />
+        <PrivacyCard />
       </div>
     </div>
   );
@@ -528,5 +531,105 @@ function CloudGuards({ cloud, onChanged }) {
         </span>
       </label>
     </div>
+  );
+}
+
+// ---- Privacy: auto-delete old chats + Delete all data --------------------------------
+function PrivacyCard() {
+  const [privacy, setPrivacy] = useState(null);
+  const [note, setNote] = useState("");
+  const [showDelete, setShowDelete] = useState(false);
+  const [password, setPassword] = useState("");
+  const [typed, setTyped] = useState("");
+  const [alsoBackups, setAlsoBackups] = useState(false);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    getPrivacy().then(setPrivacy);
+  }, []);
+
+  async function changeDays(days) {
+    if (days && !window.confirm(`Chats unused for more than ${days} days will be deleted for good, now and from now on. Continue?`)) return;
+    const r = await setAutoDelete(days);
+    setPrivacy((p) => ({ ...p, auto_delete_days: r.auto_delete_days }));
+    setNote(r.deleted_now ? `Deleted ${r.deleted_now} old chat(s).` : "Saved.");
+    setTimeout(() => setNote(""), 3000);
+  }
+
+  async function wipe() {
+    setError("");
+    setBusy(true);
+    try {
+      await deleteAllData(password, typed, alsoBackups);
+      window.alert("All of Lemur's data was deleted. Lemur will now restart its setup.");
+      window.location.reload();
+    } catch (e) {
+      setError(e.message);
+      setBusy(false);
+    }
+  }
+
+  if (!privacy) return null;
+  const label = (d) => (d === 0 ? "Never (keep all chats)" : d === 365 ? "After 1 year" : `After ${d} days`);
+  return (
+    <Card title="Privacy" subtitle="Your disk is already protected by your Mac's FileVault encryption (if it's on). These tools control how long Lemur keeps things.">
+      <div className="mb-5 flex flex-wrap items-center gap-3 text-sm text-zinc-800">
+        <span className="font-medium">Auto-delete chats unused for</span>
+        <select
+          value={privacy.auto_delete_days}
+          onChange={(e) => changeDays(Number(e.target.value))}
+          className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-1.5"
+        >
+          {privacy.choices.map((d) => (
+            <option key={d} value={d}>
+              {label(d)}
+            </option>
+          ))}
+        </select>
+        {note && <span className="text-xs text-emerald-600">{note}</span>}
+        <p className="w-full text-xs text-zinc-500">Applies to the Chat section. Lemur checks when it opens and once an hour. Deleted chats can't be recovered (except from a backup).</p>
+      </div>
+
+      {!showDelete ? (
+        <button
+          onClick={() => setShowDelete(true)}
+          className="flex items-center gap-1.5 rounded-lg border border-red-300 px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50"
+        >
+          <Trash2 size={14} /> Delete all data…
+        </button>
+      ) : (
+        <div className="space-y-3 rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-900">
+          <p className="font-semibold">Delete everything Lemur has stored? This can't be undone.</p>
+          <p className="text-xs">
+            Deletes: all chats and messages, canvases, the project list, training examples, trained model versions (also from Ollama),
+            Context files, undo snapshots, the Activity log, settings, your password, and the Claude key. Lemur then starts fresh.
+            <br />
+            Kept: your own project folders and their files, and base models like qwen2.5-coder.
+          </p>
+          <label className="flex items-center gap-2 text-xs">
+            <input type="checkbox" checked={alsoBackups} onChange={(e) => setAlsoBackups(e.target.checked)} className="accent-red-600" />
+            Also delete my Lemur backups in ~/Lemur-backups
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Your password" className="flex-1 rounded-lg border border-red-200 bg-white px-3 py-2 outline-none" />
+            <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Type DELETE" className="w-36 rounded-lg border border-red-200 bg-white px-3 py-2 outline-none" />
+          </div>
+          {error && <p className="text-xs font-medium text-red-700">{error}</p>}
+          <div className="flex gap-2">
+            <button
+              onClick={wipe}
+              disabled={busy || !password || typed !== "DELETE"}
+              className="rounded-lg bg-red-600 px-4 py-2 font-semibold text-white hover:bg-red-500 disabled:opacity-40"
+            >
+              {busy ? "Deleting…" : "Delete all data"}
+            </button>
+            <button onClick={() => setShowDelete(false)} className="rounded-lg border border-red-200 bg-white px-4 py-2 text-red-800 hover:bg-red-100">
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+    </Card>
   );
 }
