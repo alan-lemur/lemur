@@ -64,7 +64,7 @@ class AnthropicProvider(Provider):
                 self.notices.append(f"Lemur hid {red.summary()} before sending to Claude. Claude saw placeholders; you see the real text.")
                 activity.log("safety", "Redacted before sending to cloud", red.summary())
 
-        kwargs = {"model": model, "max_tokens": 8192, "messages": messages}
+        kwargs = {"model": model, "max_tokens": getattr(self, "max_reply_tokens", None) or 8192, "messages": messages}
         if system:
             kwargs["system"] = system
         final, sent_chars, got_chars = None, sum(len(str(m["content"])) for m in messages) + len(system or ""), 0

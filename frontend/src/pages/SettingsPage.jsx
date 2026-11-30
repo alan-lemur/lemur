@@ -63,6 +63,8 @@ export default function SettingsPage() {
         <Card title="Active model" subtitle="The AI 'brain' used by Chat, Code Builder, and Assembly Line.">
           <ModelPicker key={pickerKey} />
         </Card>
+        <MemoryCard key={"mem" + pickerKey} />
+        <AnswersCard />
 
         {/* Ollama status */}
         <Card title="Local models (Ollama)" subtitle="Free, private models that run on your Mac.">
@@ -435,6 +437,85 @@ function SafeModeCard() {
 }
 
 // ---- Assembly Line limits -------------------------------------------------------------
+// ---- Answers: quick answers for simple questions (backend/quick.py) ----------------
+function AnswersCard() {
+  const [on, setOn] = useState(null);
+  useEffect(() => {
+    getSettings().then((s) => setOn(s.quick_answers)).catch(() => {});
+  }, []);
+  if (on === null) return null;
+  return (
+    <Card title="Answers" subtitle="How Chat answers.">
+      <label className="flex items-start gap-2 text-sm text-zinc-800">
+        <input
+          type="checkbox"
+          checked={on}
+          onChange={async (e) => setOn((await updateSettings({ quick_answers: e.target.checked })).quick_answers)}
+          className="mt-1 accent-orange-500"
+        />
+        <span>
+          <span className="font-medium">Short answers to simple questions</span>
+          <span className="block text-xs text-zinc-500">
+            Questions like "Is 17 prime?" or "Who wrote Hamlet?" get a direct answer in a sentence or two, with no code. Anything that
+            asks for code, steps, or an explanation gets a full answer as usual. Quick answers have a "More detail" button.
+          </span>
+        </span>
+      </label>
+    </Card>
+  );
+}
+
+// ---- AI memory: the context window (backend/providers/ollama.py) --------------------
+function MemoryCard() {
+  const [info, setInfo] = useState(null);
+  useEffect(() => {
+    getSettings().then((s) => setInfo(s.context_window)).catch(() => {});
+  }, []);
+  if (!info) return null;
+
+  async function choose(choice) {
+    const s = await updateSettings({ context_window: choice });
+    setInfo(s.context_window);
+  }
+  const k = (n) => `${Math.round(n / 1024)}k`;
+  const options = [
+    { id: "8192", title: "Standard (8k tokens)", note: "Fastest replies and least memory. Fine for normal chats." },
+    { id: "16384", title: "Large (16k tokens)", note: "The default. About 1 GB of extra memory with a 7B model." },
+    {
+      id: "max",
+      title: `Maximum${info.model_max ? ` (${k(info.model_max)} tokens for ${info.model})` : ""}`,
+      note: "Reads the most files and chat at once, which helps with big documents. Replies start slower, and it uses about 2 GB more memory than Standard.",
+    },
+  ];
+
+  return (
+    <Card
+      title="AI memory (context window)"
+      subtitle="How much the local AI can read at once: your files, the chat so far, and its reply. A token is about 4 characters (¾ of a word)."
+    >
+      <div className="space-y-2">
+        {options.map((o) => (
+          <label key={o.id} className="flex cursor-pointer items-start gap-2 text-sm text-zinc-800">
+            <input type="radio" name="ctx" checked={info.choice === o.id} onChange={() => choose(o.id)} className="mt-1 accent-orange-500" />
+            <span>
+              <span className="font-medium">{o.title}</span>
+              <span className="block text-xs text-zinc-500">{o.note}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+      {info.local ? (
+        <p className="mt-3 text-xs text-zinc-500">
+          Right now: {k(info.tokens)} tokens, so about {info.file_chars.toLocaleString()} characters of files fit (roughly{" "}
+          {Math.round(info.file_chars / 3000)} pages). Bigger documents are searched, or read whole by an automatic Assembly Line.
+        </p>
+      ) : (
+        <p className="mt-3 text-xs text-zinc-500">Applies to local (Ollama) models. Claude models read up to ~400,000 characters already.</p>
+      )}
+    </Card>
+  );
+}
+
 // ---- Menu bar: keep Lemur running after you close its window (desktop/launcher.py) ----
 function MenuBarCard() {
   const [s, setS] = useState(null);

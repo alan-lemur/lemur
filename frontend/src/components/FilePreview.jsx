@@ -65,7 +65,8 @@ export default function FilePreview({ file, onClose }) {
           ) : isImage ? (
             <img src={fileRawUrl(file.id)} alt={file.name} className="mx-auto max-h-full p-4" />
           ) : isPdf ? (
-            <iframe src={fileRawUrl(file.id)} title={file.name} className="h-full w-full bg-white" />
+            // "#page=12" opens the PDF at that page (used by the Sources chips).
+            <iframe src={fileRawUrl(file.id) + (file.page ? `#page=${file.page}` : "")} title={file.name} className="h-full w-full bg-white" />
           ) : text == null ? (
             <p className="p-6 text-sm text-zinc-500">This kind of file can't be previewed. Use the download button.</p>
           ) : isMarkdown ? (

@@ -163,6 +163,29 @@ Everything on Home is counted from Lemur's own data on your Mac. No AI is used, 
   - Deleting a project or folder never deletes chats: they move up a level. Pinned chats are never auto-deleted.
 - **Context panel** (right side, toggle with ⇥):
   - **Add files**: use the 📎 paperclip, the **Add files** button, or drag files onto the chat. Text, code, Markdown, PDFs and images all work.
+  - **Big PDFs (up to 250 MB).** After you add one, Lemur reads it in the background (a progress bar shows under the file), then marks it **searchable**. For every message, the AI reads only the passages most relevant to your question, found by meaning and by keywords, so even a 2,000-page PDF works. A note above the reply says how many passages it read.
+    - Answers show **Sources** chips with page numbers (like `book.pdf · p. 807`). Click one to open the PDF at that page. Lemur finds those pages itself by matching the answer to the passages, so they appear even when the AI forgets to cite.
+    - Meaning search uses a small local model, `nomic-embed-text` (install it with `ollama pull nomic-embed-text`). Without it, Lemur searches by keywords only.
+    - Scanned PDFs (pictures of pages, with no text inside) can't be read; the file is marked so.
+    - Other files can be up to 20 MB.
+  - **Questions about a whole big document** ("summarize this book", "list every deadline") can't be answered from a few passages, so Lemur builds an **automatic Assembly Line**:
+    - **Reader** boxes each read one part of the document (as much as fits the AI's memory) and take notes with page numbers.
+    - **Combine** boxes merge the notes when there are many, and an **Answer** box writes the final answer, citing pages.
+    - Every box reads only what fits, so nothing gets cut off. A small model just takes more steps.
+    - Jobs Lemur estimates at 5 minutes or less start by themselves, with a progress card in the chat (**Stop**, **Open in Assembly Line**), and the answer appears in the chat when they finish.
+    - Longer jobs are offered under a normal answer: **Read the whole document** (with the number of readers and a time estimate).
+    - The canvas stays in Assembly Line, where you can watch it, see every box's notes, or run it again.
+- **Quick answers.** Simple questions ("Is 17 prime?", "Who wrote Hamlet?", "thanks!") get a direct answer in a sentence or two, with no code, headings or lists. They're also much faster, about half a second instead of several.
+  - Anything that asks for code, steps, an explanation, a comparison, or a summary gets a full answer as usual.
+  - Quick answers have a ⚡ **Quick answer** tag and a **More detail** button for when you want the long version.
+  - Turn it off in **Settings → Answers**.
+- **Confidence score.** Longer answers get a **Confidence %** pill: green (80%+), amber (60–79%), or red ("double-check this"). Click it to see what it's made of:
+  - **Certainty:** how sure the model was of the words it wrote. Ollama reports this for every word, and made-up facts come with more hesitation.
+  - **Support:** when your documents were used, how much of the answer matches them.
+  - **Least sure about:** the names, numbers, and dates it hesitated on. Those are the ones to check.
+  - It's an estimate, not a guarantee. Claude doesn't report word probabilities, so Claude answers only get a score when documents were used.
+  - Sources chips prefer pages Lemur verified itself: if the AI cites a wrong page, the chip shows the right one.
+- **AI memory (context window)**, in Settings: how much the local AI reads at once. **Standard (8k)**, **Large (16k, the default)**, or **Maximum** (the model's limit: 32k for qwen2.5-coder). Bigger fits more files and gives automatic Assembly Lines fewer, bigger parts, but replies start slower and use more memory.
   - **Files the AI writes**: when the AI writes a complete file in a labeled code block (for example ```` ```python hello.py ````), it's saved here automatically.
   - Click a file to **preview** it. The 👁 eye switches whether the AI can see it, and 🗑 removes it.
   - The panel estimates how many **tokens** your files use. If it's more than the model can read, long files get cut short and you'll see a warning.

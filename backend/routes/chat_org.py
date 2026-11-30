@@ -26,6 +26,7 @@ from pydantic import BaseModel
 
 import activity
 import database
+import doc_index
 import file_store
 
 router = APIRouter(prefix="/api/chat-org", tags=["chat-org"])
@@ -80,7 +81,7 @@ def delete_project(project_id: str):
 
 @router.get("/projects/{project_id}/files")
 def project_files(project_id: str):
-    return database.list_project_files(project_id)
+    return doc_index.attach(database.list_project_files(project_id))
 
 
 @router.post("/projects/{project_id}/files")
@@ -90,8 +91,9 @@ async def upload_project_files(project_id: str, files: list[UploadFile] = File(.
     saved = []
     for upload in files:
         data = await upload.read()
-        if len(data) > file_store.MAX_UPLOAD_BYTES:
-            raise HTTPException(413, f"'{upload.filename}' is bigger than 20 MB.")
+        too_big = file_store.check_size(upload.filename or "upload", len(data))
+        if too_big:
+            raise HTTPException(413, too_big)
         saved.append(file_store.add_project_file(project_id, upload.filename or "upload", data))
     return saved
 

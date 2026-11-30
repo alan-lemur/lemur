@@ -532,7 +532,8 @@ def start_run(canvas_id: str) -> dict:
         "order": order,
         "started_at": time.time(),
         "nodes": {i: {"status": "queued", "output": None, "files": [], "error": None, "live": ""} for i in order},
-        "limits": limits(),
+        # Automatic Assembly Lines (auto_line.py) carry their own limits, sized to the job.
+        "limits": canvas["data"].get("limits") or limits(),
         "steps": 0,
     }
     RUNS[canvas_id] = run

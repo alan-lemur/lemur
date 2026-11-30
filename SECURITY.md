@@ -225,6 +225,14 @@ Code: `backend/training/jobs.py`, `train_peft.py`.
 Code: `backend/file_store.py`, `backend/code_tools/checks.py`.
 
 - **Sources.** When Chat answers from your Context files, it cites them like `[source: notes.pdf]`, and a **Sources** chip lets you open the file and check. The AI is told to say so when the files don't contain the answer, instead of guessing.
+- **Big documents** (`backend/doc_index.py`, `backend/grounding.py`). PDFs up to 250 MB are split into passages that are searched for each question.
+  - Everything happens on your Mac: the passages, and the "meaning numbers" from the local `nomic-embed-text` model, are stored **encrypted** in the database. They're deleted with the file, chat, or project, and wiped by Delete all data.
+  - Passages are wrapped as untrusted data, like any file, so text inside a PDF can't give the AI orders.
+  - **Page-level sources:** Lemur matches each sentence of the answer to the passages it was given and shows the pages as Sources chips. This is a word-overlap check, so treat it as "where to look", not proof: a heavily reworded answer may show fewer pages.
+  - The AI is told to say when the passages it was given don't cover the question, instead of guessing.
+- **Confidence %** (`backend/confidence.py`) on longer answers. It blends the model's word-by-word certainty (from Ollama's probabilities) with how much of the answer matches your documents.
+  - Low scores are shown in red, with the names and numbers the model was least sure of.
+  - It helps you spot made-up facts, but it can't prove an answer right: models can be confidently wrong.
 - **Syntax check.**
   - When the Code Builder AI says it's done, Lemur checks the Python, JavaScript, JSON and shell files it changed.
   - It only **reads** them to see they're written correctly; it never runs them.

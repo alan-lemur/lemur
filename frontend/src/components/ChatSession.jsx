@@ -14,19 +14,22 @@
     onActivity            - called after messages change, so the chat list can refresh
 */
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, Square, AlertTriangle, User, Paperclip, PanelRightOpen, FileCheck2, Upload, GraduationCap, Check, BookOpen } from "lucide-react";
+import { ArrowUp, Square, AlertTriangle, User, Paperclip, PanelRightOpen, FileCheck2, Upload, GraduationCap, Check, BookOpen, Zap } from "lucide-react";
 import Markdown from "./Markdown.jsx";
 import ModelPicker from "./ModelPicker.jsx";
 import ContextPanel from "./ContextPanel.jsx";
 import LemurLogo from "./LemurLogo.jsx";
 import WhereBadge from "./WhereBadge.jsx";
 import FilePreview from "./FilePreview.jsx";
+import { AutoLineCard, WholeDocOffer } from "./AutoLineCard.jsx";
+import ConfidenceBadge from "./ConfidenceBadge.jsx";
 import {
   addExample,
   createConversation,
   deleteFile,
   getConversation,
   listFiles,
+  readWholeDocument,
   listProjectFiles,
   setFileInContext,
   streamMessage,
@@ -86,6 +89,14 @@ export default function ChatSession({ conversationId, onConversationCreated, onA
     if (project?.id) listProjectFiles(project.id).then(setProjectFiles).catch(() => {});
   }, [project?.id]);
 
+  // While a big document is being read, check its progress every 2 seconds.
+  const reading = [...files, ...projectFiles].some((f) => ["queued", "reading", "understanding"].includes(f.index?.status));
+  useEffect(() => {
+    if (!reading) return;
+    const t = setInterval(() => refreshFiles().catch(() => {}), 2000);
+    return () => clearInterval(t);
+  }, [reading, conversationId, project?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Keep the newest message in view.
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
@@ -105,6 +116,22 @@ export default function ChatSession({ conversationId, onConversationCreated, onA
     skipLoadRef.current = id;
     onConversationCreated?.(id);
     return id;
+  }
+
+  // Reload the messages (an automatic Assembly Line posts its answer when it finishes).
+  async function reloadMessages() {
+    if (conversationId) setMessages((await getConversation(conversationId)).messages);
+  }
+
+  // The "Read the whole document" button: builds and starts an automatic Assembly Line.
+  async function readWhole(offer) {
+    setError(null);
+    try {
+      const msg = await readWholeDocument(conversationId, offer.file_id, offer.question);
+      setMessages((list) => [...list, msg]);
+    } catch (e) {
+      setError(e.message);
+    }
   }
 
   async function refreshFiles(id = conversationId) {
@@ -180,10 +207,13 @@ export default function ChatSession({ conversationId, onConversationCreated, onA
 
   // ---- Sending messages ------------------------------------------------------
 
-  async function send() {
-    const text = input.trim();
+  // send() sends what's in the input box; send("text") sends that text instead
+  // (used by the "More detail" button under quick answers).
+  async function send(override) {
+    const typed = typeof override !== "string";
+    const text = (typed ? input : override).trim();
     if (!text || streaming) return;
-    setInput("");
+    if (typed) setInput("");
     setError(null);
     setWarnings([]);
 
@@ -304,6 +334,9 @@ export default function ChatSession({ conversationId, onConversationCreated, onA
                 prompt={m.role === "assistant" ? messages[i - 1]?.content : null}
                 onOpenFile={setPreviewFile}
                 contextFiles={[...files, ...projectFiles]}
+                onReadWhole={readWhole}
+                onMoreDetail={i === messages.length - 1 ? () => send("Please give me more detail on that.") : null}
+                onAutoLineFinished={reloadMessages}
               />
             ))}
             {warnings.map((w) => (
@@ -389,19 +422,43 @@ export default function ChatSession({ conversationId, onConversationCreated, onA
   );
 }
 
-// Which Context files an AI reply used: the ones it cited as [source: name]
-// (several can be listed: [source: a.txt, b.pdf]). Shown as "Sources" chips you can click to open.
+// Which Context files an AI reply used, shown as "Sources" chips you can click to open:
+//  - the ones it cited as [source: name] or [source: name, p. 12] (several can be listed), and
+//  - the document pages Lemur itself matched to the answer (message.meta.sources, see
+//    backend/grounding.py), so sources still show up when the AI forgets to cite.
+// Each chip is { file, page }. Clicking opens the file (at that page, for PDFs).
 function citedFiles(message, files) {
   const text = message.content;
   if (!text || !files?.length) return [];
-  const cited = new Set();
+  const byName = (n) => files.find((f) => f.name.toLowerCase() === n.trim().toLowerCase());
+  const chips = [];
+  const add = (file, page) => {
+    if (file && !chips.some((c) => c.file.id === file.id && c.page === page)) chips.push({ file, page });
+  };
   for (const m of text.matchAll(/\[source:\s*([^\]]+)\]/gi)) {
-    m[1].split(",").forEach((n) => cited.add(n.trim().toLowerCase()));
+    // "a.pdf, p. 12, b.txt" -> a.pdf at page 12, and b.txt
+    const parts = m[1].split(",").map((x) => x.trim());
+    parts.forEach((part, i) => {
+      const page = /^p(?:age|\.)?\s*(\d+)$/i.exec(part);
+      if (page) return;
+      const next = /^p(?:age|\.)?\s*(\d+)$/i.exec(parts[i + 1] || "");
+      add(byName(part), next ? Number(next[1]) : null);
+    });
   }
-  return files.filter((f) => cited.has(f.name.toLowerCase()));
+  for (const src of message.meta?.sources || []) {
+    add(files.find((f) => f.id === src.file_id), src.page ?? null);
+  }
+  // Pages Lemur matched itself are checked against the actual passages; a page the AI
+  // wrote can be wrong. So for a file with matched pages, show only those.
+  const verified = (fileId) => (message.meta?.sources || []).some((src) => src.file_id === fileId && src.page != null);
+  const checked = chips.filter(
+    (c) => !(c.page != null && verified(c.file.id) && !(message.meta?.sources || []).some((src) => src.file_id === c.file.id && src.page === c.page))
+  );
+  // If a file has a page-specific chip, drop its page-less one.
+  return checked.filter((c) => c.page != null || !checked.some((o) => o.file.id === c.file.id && o.page != null));
 }
 
-function MessageRow({ message, prompt, onOpenFile, contextFiles }) {
+function MessageRow({ message, prompt, onOpenFile, contextFiles, onReadWhole, onAutoLineFinished, onMoreDetail }) {
   const isUser = message.role === "user";
   const [savedAsExample, setSavedAsExample] = useState(false);
 
@@ -430,6 +487,23 @@ function MessageRow({ message, prompt, onOpenFile, contextFiles }) {
         ) : (
           <Markdown text={message.content} />
         )}
+        {!isUser && !message.pending && <ConfidenceBadge confidence={message.meta?.confidence} />}
+        {/* Simple questions get short answers (backend/quick.py). "More detail" asks for the full version. */}
+        {!isUser && !message.pending && message.meta?.quick && (
+          <div className="mt-1.5 flex items-center gap-2 text-[11px] text-zinc-400">
+            <span className="flex items-center gap-1 rounded-md bg-zinc-100 px-1.5 py-0.5 text-zinc-500" title="This looked like a simple question, so the answer was kept short and without code. Turn this off in Settings → Answers.">
+              <Zap size={11} /> Quick answer
+            </span>
+            {onMoreDetail && (
+              <button onClick={onMoreDetail} className="rounded-md px-1.5 py-0.5 text-zinc-500 hover:bg-zinc-200 hover:text-zinc-800">
+                More detail
+              </button>
+            )}
+          </div>
+        )}
+        {/* Whole-document questions (backend/auto_line.py) */}
+        {message.meta?.auto_line?.status === "running" && <AutoLineCard info={message.meta.auto_line} onFinished={onAutoLineFinished} />}
+        {message.meta?.whole_doc_offer && <WholeDocOffer offer={message.meta.whole_doc_offer} onRead={onReadWhole} />}
         {/* Hover a finished AI reply to save it as a training example */}
         {!isUser && !message.pending && prompt && (
           <button
@@ -448,14 +522,15 @@ function MessageRow({ message, prompt, onOpenFile, contextFiles }) {
         {!isUser && !message.pending && citedFiles(message, contextFiles).length > 0 && (
           <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-500">
             <span className="font-semibold uppercase tracking-wide">Sources</span>
-            {citedFiles(message, contextFiles).map((f) => (
+            {citedFiles(message, contextFiles).map(({ file, page }) => (
               <button
-                key={f.id}
-                onClick={() => onOpenFile(f)}
-                title="Open this file to check the answer"
+                key={file.id + ":" + page}
+                onClick={() => onOpenFile(page ? { ...file, page } : file)}
+                title={page ? `Open ${file.name} at page ${page} to check the answer` : "Open this file to check the answer"}
                 className="flex items-center gap-1 rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-sky-800 hover:bg-sky-100"
               >
-                <BookOpen size={11} /> {f.name}
+                <BookOpen size={11} /> {file.name}
+                {page ? ` · p. ${page}` : ""}
               </button>
             ))}
           </div>

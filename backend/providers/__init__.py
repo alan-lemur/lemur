@@ -32,20 +32,21 @@ class _BlockedCloud(Provider):
         yield  # (makes this an async generator, like the real providers)
 
 
-def get_provider(name: str) -> Provider:
-    """Build the provider object for a name like 'ollama' or 'anthropic'."""
+def get_provider(name: str, model: str | None = None) -> Provider:
+    """Build the provider object for a name like 'ollama' or 'anthropic'.
+    (Knowing the model lets Ollama use the right context window size.)"""
     if name == "anthropic" and database.get_setting("safe_mode") == "on":
         return _BlockedCloud()
     if name == "anthropic":
         return AnthropicProvider(secrets_store.get_api_key())  # from the macOS Keychain
-    return OllamaProvider()
+    return OllamaProvider(model)
 
 
 def get_active() -> tuple[Provider, str]:
     """Return (provider, model name) for whatever is selected in Settings."""
     name = database.get_setting("active_provider", DEFAULT_PROVIDER)
     model = database.get_setting("active_model", DEFAULT_MODEL)
-    return get_provider(name), model
+    return get_provider(name, model), model
 
 
 __all__ = ["get_provider", "get_active", "ProviderError", "DEFAULT_MODEL", "DEFAULT_PROVIDER"]

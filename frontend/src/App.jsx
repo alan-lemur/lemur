@@ -83,6 +83,13 @@ export default function App() {
     sessionStorage.setItem("section", next);
   }
 
+  // Other parts of the app can switch sections (e.g. Chat's "Open in Assembly Line").
+  useEffect(() => {
+    const go = (e) => changeSection(e.detail);
+    window.addEventListener("lemur:navigate", go);
+    return () => window.removeEventListener("lemur:navigate", go);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Home's "pick up where you left off": open that chat in the Chat section.
   function openChat(id) {
     localStorage.setItem("activeChat", id); // ChatPage reads this when it opens
