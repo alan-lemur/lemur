@@ -44,6 +44,9 @@ export const getConversation = (id) => request("GET", `/api/conversations/${id}`
 export const renameConversation = (id, title) =>
   request("PATCH", `/api/conversations/${id}`, { title });
 export const deleteConversation = (id) => request("DELETE", `/api/conversations/${id}`);
+// Build and run an automatic Assembly Line that reads a whole big document (backend/auto_line.py).
+export const readWholeDocument = (convId, fileId, question) =>
+  request("POST", `/api/conversations/${convId}/read-whole`, { file_id: fileId, question });
 export const pinConversation = (id, pinned) => request("PATCH", `/api/conversations/${id}`, { pinned });
 // Move a chat: projectId/folderId null = back to the plain chat list.
 export const moveConversation = (id, projectId, folderId) =>

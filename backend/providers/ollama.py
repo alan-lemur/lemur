@@ -18,14 +18,49 @@ OLLAMA_URL = "http://localhost:11434"
 # The model's "context window": how many tokens (about 4 characters each) it can
 # read at once, counting instructions, files, the chat so far, and its reply.
 # Ollama's default is small and it silently drops anything past it, so we raise it.
-# 16,384 tokens uses roughly 1 GB of extra memory with the 7B model, which is fine on 16 GB.
+# You choose the size in Settings → AI memory ("context_window" setting):
+#   "8192"  - Standard: fastest, least memory
+#   "16384" - Large (default): ~1 GB extra memory with a 7B model
+#   "max"   - Maximum: as much as the model supports (32,768 for qwen2.5-coder), ~2 GB extra
+# Bigger = the AI can read more of your files and chat at once, but answers start slower.
 NUM_CTX = 16384
+CONTEXT_CHOICES = ("8192", "16384", "max")
+_model_max: dict[str, int] = {}
+
+
+def model_max_context(model: str) -> int:
+    """The largest context window a model supports (from Ollama), remembered after asking once."""
+    if model not in _model_max:
+        try:
+            r = httpx.post(f"{OLLAMA_URL}/api/show", json={"model": model}, timeout=3)
+            info = r.json().get("model_info", {}) if r.status_code == 200 else {}
+            sizes = [v for k, v in info.items() if k.endswith(".context_length") and isinstance(v, int)]
+            _model_max[model] = sizes[0] if sizes else 8192
+        except (httpx.HTTPError, ValueError):
+            return NUM_CTX  # Ollama not reachable right now: don't remember a guess
+    return _model_max[model]
+
+
+def chosen_context(model: str | None) -> int:
+    """The context window to use: your Settings choice, capped at what the model supports."""
+    import database  # (here to avoid a circular import)
+
+    choice = database.get_setting("context_window", "16384")
+    if not model:
+        return NUM_CTX
+    limit = model_max_context(model)
+    wanted = limit if choice == "max" else int(choice) if choice in CONTEXT_CHOICES else NUM_CTX
+    return max(2048, min(wanted, limit))
 
 
 class OllamaProvider(Provider):
     name = "ollama"
-    # Leave room in the 16k window for the chat itself and the reply: files get ~10k tokens.
-    context_chars = 40_000
+
+    def __init__(self, model: str | None = None):
+        self.num_ctx = chosen_context(model)
+        # Files get about 65% of the window; the rest is for instructions, the chat so far,
+        # and the reply. ~4 characters per token. (16k window -> ~42,000 characters of files.)
+        self.context_chars = int(self.num_ctx * 0.65 * 4)
 
     async def list_models(self) -> list[str]:
         """Ask Ollama which models you've downloaded (same as `ollama list`)."""
@@ -37,12 +72,14 @@ class OllamaProvider(Provider):
             raise ProviderError(
                 "Can't reach Ollama. Is the Ollama app running? (Look for the llama icon in your menu bar.)"
             )
-        return [m["name"] for m in r.json().get("models", [])]
+        # Leave out "embedding" models (like nomic-embed-text, used to search big documents):
+        # they turn text into numbers and can't chat.
+        return [m["name"] for m in r.json().get("models", []) if "embed" not in m["name"].lower()]
 
     async def stream_chat(self, model, messages, system=None):
         # Ollama accepts the system prompt as just another message at the start.
         full = ([{"role": "system", "content": system}] if system else []) + messages
-        body = {"model": model, "messages": full, "stream": True, "options": {"num_ctx": NUM_CTX}}
+        body = {"model": model, "messages": full, "stream": True, "options": {"num_ctx": self.num_ctx}}
 
         try:
             # timeout=None: big models can take a while to start answering.

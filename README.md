@@ -168,6 +168,14 @@ Everything on Home is counted from Lemur's own data on your Mac. No AI is used, 
     - Meaning search uses a small local model, `nomic-embed-text` (install it with `ollama pull nomic-embed-text`). Without it, Lemur searches by keywords only.
     - Scanned PDFs (pictures of pages, with no text inside) can't be read; the file is marked so.
     - Other files can be up to 20 MB.
+  - **Questions about a whole big document** ("summarize this book", "list every deadline") can't be answered from a few passages, so Lemur builds an **automatic Assembly Line**:
+    - **Reader** boxes each read one part of the document (as much as fits the AI's memory) and take notes with page numbers.
+    - **Combine** boxes merge the notes when there are many, and an **Answer** box writes the final answer, citing pages.
+    - Every box reads only what fits, so nothing gets cut off. A small model just takes more steps.
+    - Jobs Lemur estimates at 5 minutes or less start by themselves, with a progress card in the chat (**Stop**, **Open in Assembly Line**), and the answer appears in the chat when they finish.
+    - Longer jobs are offered under a normal answer: **Read the whole document** (with the number of readers and a time estimate).
+    - The canvas stays in Assembly Line, where you can watch it, see every box's notes, or run it again.
+- **AI memory (context window)**, in Settings: how much the local AI reads at once. **Standard (8k)**, **Large (16k, the default)**, or **Maximum** (the model's limit: 32k for qwen2.5-coder). Bigger fits more files and gives automatic Assembly Lines fewer, bigger parts, but replies start slower and use more memory.
   - **Files the AI writes**: when the AI writes a complete file in a labeled code block (for example ```` ```python hello.py ````), it's saved here automatically.
   - Click a file to **preview** it. The 👁 eye switches whether the AI can see it, and 🗑 removes it.
   - The panel estimates how many **tokens** your files use. If it's more than the model can read, long files get cut short and you'll see a warning.

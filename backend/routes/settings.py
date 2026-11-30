@@ -31,6 +31,7 @@ class SettingsUpdate(BaseModel):
     cloud_daily_cap: float | None = None   # dollars per day for Claude (cloud_guard.py)
     cloud_redaction: bool | None = None    # hide emails/keys/... before sending to Claude
     menu_bar_mode: bool | None = None      # closing the window keeps Lemur running in the menu bar
+    context_window: str | None = None      # "8192", "16384" or "max" (providers/ollama.py)
     lock_on_close: bool | None = None      # ...and asks for the password when you open it again
 
 
@@ -46,7 +47,21 @@ def current_settings():
         # The Lemur app (desktop/launcher.py) reads these when you close its window.
         "menu_bar_mode": database.get_setting("menu_bar_mode", "on") != "off",
         "lock_on_close": database.get_setting("lock_on_close", "on") != "off",
+        "context_window": _context_info(),
     }
+
+
+def _context_info() -> dict:
+    """Your AI-memory choice, and what it means for the model in use right now."""
+    from providers.ollama import OllamaProvider, model_max_context
+
+    model = database.get_setting("active_model", providers.DEFAULT_MODEL)
+    local = database.get_setting("active_provider", providers.DEFAULT_PROVIDER) == "ollama"
+    info = {"choice": database.get_setting("context_window", "16384"), "local": local, "model": model}
+    if local:
+        p = OllamaProvider(model)
+        info.update(tokens=p.num_ctx, model_max=model_max_context(model), file_chars=p.context_chars)
+    return info
 
 
 @router.get("/settings")
@@ -71,6 +86,13 @@ def update_settings(body: SettingsUpdate):
     if body.cloud_redaction is not None:
         database.set_setting("cloud_redaction", "on" if body.cloud_redaction else "off")
         activity.log("safety", "Redaction before cloud turned " + ("ON" if body.cloud_redaction else "OFF"))
+    if body.context_window is not None:
+        from providers.ollama import CONTEXT_CHOICES
+
+        if body.context_window not in CONTEXT_CHOICES:
+            raise HTTPException(400, "Choose 8192, 16384 or max.")
+        database.set_setting("context_window", body.context_window)
+        activity.log("data", "AI memory (context window) changed", body.context_window)
     if body.menu_bar_mode is not None:
         database.set_setting("menu_bar_mode", "on" if body.menu_bar_mode else "off")
         activity.log("data", "Keep running in the menu bar turned " + ("ON" if body.menu_bar_mode else "OFF"))

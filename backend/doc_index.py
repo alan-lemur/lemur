@@ -114,6 +114,8 @@ def attach(files: list[dict]) -> list[dict]:
 
 
 def should_index(file: dict) -> bool:
+    if file.get("source") == "input":
+        return False  # passed in by an Assembly Line box: already sized to be read whole
     return file.get("mime") == "application/pdf" or (
         (file.get("mime") or "").startswith("text/") and file.get("size", 0) > INDEX_TEXT_OVER_BYTES
     )
@@ -225,7 +227,7 @@ async def _index(file: dict):
                  f"{'meaning + keyword' if vectors else 'keyword-only'} search, {time.time() - started:.0f}s")
 
 
-def _pdf_pages(file_id: str, data: bytes) -> list[tuple[int, str]]:
+def _pdf_pages(file_id: str | None, data: bytes) -> list[tuple[int, str]]:
     from pypdf import PdfReader
 
     reader = PdfReader(io.BytesIO(data))
@@ -237,7 +239,7 @@ def _pdf_pages(file_id: str, data: bytes) -> list[tuple[int, str]]:
         except Exception:
             text = ""  # one broken page shouldn't stop the rest
         pages.append((n, re.sub(r"[ \t]+", " ", text).strip()))
-        if n % 25 == 0 or n == total:
+        if file_id and (n % 25 == 0 or n == total):
             _set(file_id, progress=0.5 * n / total, pages=total)
     return pages
 

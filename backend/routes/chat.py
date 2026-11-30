@@ -22,6 +22,8 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 import ai_files
+import auto_line
+import doc_index
 import chain
 import activity
 import database
@@ -141,6 +143,43 @@ async def send_message(conv_id: str, body: NewMessage):
     return StreamingResponse(event_stream(), media_type="application/x-ndjson")
 
 
+class ReadWhole(BaseModel):
+    file_id: str
+    question: str
+
+
+@router.post("/{conv_id}/read-whole")
+async def read_whole(conv_id: str, body: ReadWhole):
+    """The "Read the whole document" button: build and run an automatic Assembly Line."""
+    if not database.get_conversation(conv_id):
+        raise HTTPException(404, "Conversation not found")
+    doc = database.get_file(body.file_id) or database.get_project_file(body.file_id)
+    if not doc or (doc_index.status(doc["id"]) or {}).get("status") != "ready":
+        raise HTTPException(400, "That document isn't ready yet (or was removed).")
+    events = [e async for e in _start_whole_document(conv_id, doc, body.question)]
+    return events[-1]["message"]
+
+
+async def _start_whole_document(conv_id: str, doc: dict, question: str):
+    """Build + start the automatic Assembly Line, and post a message that shows its progress."""
+    try:
+        started = await auto_line.start(conv_id, doc, question)
+    except Exception as e:
+        yield {"type": "error", "error": f"Couldn't build the Assembly Line: {e}"}
+        return
+    pages = f"{started['pages']} pages" if started.get("pages") else "the whole document"
+    note = (
+        f"This question needs all of **{started['name']}** ({pages}), more than I can read at once. "
+        f"So Lemur built an Assembly Line: {started['readers']} reader box{'es' if started['readers'] != 1 else ''} "
+        f"each read one part and take notes, then {'they are' if started['readers'] == 1 else 'their notes are'} combined into one answer. "
+        f"It should take about {started['minutes']} minute{'s' if started['minutes'] != 1 else ''}. "
+        "The answer will appear here when it's done."
+    )
+    msg = database.add_message(conv_id, "assistant", note, meta={"auto_line": {"canvas_id": started["canvas_id"], "status": "running", **started}})
+    yield {"type": "delta", "text": note}
+    yield {"type": "done", "message": msg, "files": []}
+
+
 async def chat_turn(conv_id: str, text: str):
     """One full chat turn: save your message, stream the AI's reply, save it, and
     save any files it wrote. Yields events (Python dicts):
@@ -174,6 +213,20 @@ async def chat_turn(conv_id: str, text: str):
     context_text, context_warnings, excerpts = await file_store.build_context(conv_id, provider.context_chars, text)
     system = SYSTEM_PROMPT + ("\n\n" + context_text if context_text else "")
 
+    # 3c. A question about a WHOLE big document ("summarize this book")? Searching only finds
+    #     some passages, so an automatic Assembly Line reads all of it (auto_line.py).
+    #     Short jobs start right away; long ones are offered below the normal answer.
+    offer = None
+    if conv.get("kind") == "chat" and excerpts and auto_line.needs_whole_document(text):
+        doc = max({e["file_id"] for e in excerpts}, key=lambda fid: (doc_index.status(fid) or {}).get("chars") or 0)
+        doc_file = database.get_file(doc) or database.get_project_file(doc)
+        plan = auto_line.estimate(doc_file)
+        if plan["minutes"] <= auto_line.AUTO_RUN_MINUTES:
+            async for event in _start_whole_document(conv_id, doc_file, text):
+                yield event
+            return
+        offer = {**plan, "question": text}
+
     reply = ""
     saved = False
     try:
@@ -198,6 +251,8 @@ async def chat_turn(conv_id: str, text: str):
             sources = grounding.find_sources(reply, excerpts)
             if sources:
                 meta = {"sources": sources}
+            if offer:  # "Read the whole document (about 25 min)" button under this answer
+                meta = {**(meta or {}), "whole_doc_offer": offer}
             msg = database.add_message(conv_id, "assistant", reply, provider=provider.name, model=model, meta=meta)
             saved = True
 

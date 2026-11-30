@@ -72,9 +72,16 @@ def get_one(canvas_id: str):
 
 @router.put("/{canvas_id}")
 def save(canvas_id: str, body: SaveCanvas):
-    if not database.get_canvas(canvas_id):
+    existing = database.get_canvas(canvas_id)
+    if not existing:
         raise HTTPException(404, "Canvas not found")
-    database.update_canvas(canvas_id, name=body.name, data=body.data)
+    data = dict(body.data or {})
+    # An automatic Assembly Line (auto_line.py) keeps its own run limits and job details
+    # when you move its boxes around (the page only sends boxes and lines).
+    for key in ("limits", "auto"):
+        if key in (existing["data"] or {}) and key not in data:
+            data[key] = existing["data"][key]
+    database.update_canvas(canvas_id, name=body.name, data=data)
     return {"ok": True}
 
 

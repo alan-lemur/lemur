@@ -21,12 +21,14 @@ import ContextPanel from "./ContextPanel.jsx";
 import LemurLogo from "./LemurLogo.jsx";
 import WhereBadge from "./WhereBadge.jsx";
 import FilePreview from "./FilePreview.jsx";
+import { AutoLineCard, WholeDocOffer } from "./AutoLineCard.jsx";
 import {
   addExample,
   createConversation,
   deleteFile,
   getConversation,
   listFiles,
+  readWholeDocument,
   listProjectFiles,
   setFileInContext,
   streamMessage,
@@ -113,6 +115,22 @@ export default function ChatSession({ conversationId, onConversationCreated, onA
     skipLoadRef.current = id;
     onConversationCreated?.(id);
     return id;
+  }
+
+  // Reload the messages (an automatic Assembly Line posts its answer when it finishes).
+  async function reloadMessages() {
+    if (conversationId) setMessages((await getConversation(conversationId)).messages);
+  }
+
+  // The "Read the whole document" button: builds and starts an automatic Assembly Line.
+  async function readWhole(offer) {
+    setError(null);
+    try {
+      const msg = await readWholeDocument(conversationId, offer.file_id, offer.question);
+      setMessages((list) => [...list, msg]);
+    } catch (e) {
+      setError(e.message);
+    }
   }
 
   async function refreshFiles(id = conversationId) {
@@ -312,6 +330,8 @@ export default function ChatSession({ conversationId, onConversationCreated, onA
                 prompt={m.role === "assistant" ? messages[i - 1]?.content : null}
                 onOpenFile={setPreviewFile}
                 contextFiles={[...files, ...projectFiles]}
+                onReadWhole={readWhole}
+                onAutoLineFinished={reloadMessages}
               />
             ))}
             {warnings.map((w) => (
@@ -427,7 +447,7 @@ function citedFiles(message, files) {
   return chips.filter((c) => c.page != null || !chips.some((o) => o.file.id === c.file.id && o.page != null));
 }
 
-function MessageRow({ message, prompt, onOpenFile, contextFiles }) {
+function MessageRow({ message, prompt, onOpenFile, contextFiles, onReadWhole, onAutoLineFinished }) {
   const isUser = message.role === "user";
   const [savedAsExample, setSavedAsExample] = useState(false);
 
@@ -456,6 +476,9 @@ function MessageRow({ message, prompt, onOpenFile, contextFiles }) {
         ) : (
           <Markdown text={message.content} />
         )}
+        {/* Whole-document questions (backend/auto_line.py) */}
+        {message.meta?.auto_line?.status === "running" && <AutoLineCard info={message.meta.auto_line} onFinished={onAutoLineFinished} />}
+        {message.meta?.whole_doc_offer && <WholeDocOffer offer={message.meta.whole_doc_offer} onRead={onReadWhole} />}
         {/* Hover a finished AI reply to save it as a training example */}
         {!isUser && !message.pending && prompt && (
           <button
