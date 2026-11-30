@@ -29,7 +29,7 @@ import {
   useReactFlow,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { Plus, Workflow, Trash2, FilePlus2, Check, Play, Square, Hand, XCircle, CheckCircle2, X } from "lucide-react";
+import { Plus, Workflow, Trash2, FilePlus2, Check, Play, Square, Hand, XCircle, CheckCircle2, X, ScanSearch, PauseCircle } from "lucide-react";
 import BoxNode, { CanvasContext } from "../components/canvas/BoxNode.jsx";
 import FlowEdge from "../components/canvas/FlowEdge.jsx";
 import NewBoxDialog from "../components/canvas/NewBoxDialog.jsx";
@@ -45,6 +45,8 @@ import {
   runCanvas,
   saveCanvas,
   stopRun,
+  decideGate,
+  dryRunCanvas,
 } from "../api.js";
 
 // Tell React Flow how to draw our boxes and lines.
@@ -254,6 +256,26 @@ function AssemblyLine() {
     return () => clearInterval(timer);
   }, [canvas, busy]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Dry run: show what would happen, without running anything.
+  const [dryRun, setDryRun] = useState(null);
+  async function showDryRun() {
+    setBanner(null);
+    await saveNow(nodes, edges);
+    try {
+      setDryRun(await dryRunCanvas(canvas.id));
+    } catch (e) {
+      setBanner({ tone: "red", text: e.message });
+    }
+  }
+
+  async function answerGate(approve) {
+    try {
+      await decideGate(canvas.id, run.gate_node, approve);
+    } catch (e) {
+      setBanner({ tone: "red", text: e.message });
+    }
+  }
+
   const waitingId = run?.status === "waiting" ? Object.keys(run.nodes).find((id) => run.nodes[id].status === "waiting") : null;
 
   // ---- Canvases (workflows) --------------------------------------------------------
@@ -361,9 +383,10 @@ function AssemblyLine() {
               {busy ? (
                 <button
                   onClick={() => stopRun(canvas.id)}
-                  className="flex items-center gap-1.5 rounded-xl bg-red-600 px-3.5 py-2 text-sm font-medium text-white shadow-lg hover:bg-red-500"
+                  title="Stop this run now"
+                  className="flex items-center gap-2 rounded-xl bg-red-600 px-6 py-3 text-base font-bold text-white shadow-lg shadow-red-900/30 ring-4 ring-red-600/25 hover:bg-red-500 active:scale-95"
                 >
-                  <Square size={13} fill="currentColor" /> Stop
+                  <Square size={16} fill="currentColor" /> STOP RUN
                 </button>
               ) : (
                 <button
@@ -373,6 +396,16 @@ function AssemblyLine() {
                   className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-sm font-medium text-white shadow-lg hover:bg-emerald-500 disabled:bg-zinc-200 disabled:text-zinc-400"
                 >
                   <Play size={14} fill="currentColor" /> Run
+                </button>
+              )}
+              {!busy && (
+                <button
+                  onClick={showDryRun}
+                  disabled={nodes.length === 0}
+                  title="Dry run: see the order, prompts, and pauses without running anything"
+                  className="flex items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-sm font-medium text-zinc-800 shadow-lg hover:bg-zinc-100 disabled:opacity-40"
+                >
+                  <ScanSearch size={15} /> Dry run
                 </button>
               )}
               <button
@@ -391,6 +424,7 @@ function AssemblyLine() {
               run={run}
               banner={banner}
               onOpenWaiting={() => setOpenId(waitingId)}
+              onGate={answerGate}
               onDismiss={() => {
                 setBanner(null);
                 if (run && !ACTIVE.includes(run.status)) setRun({ ...run, dismissed: true });
@@ -419,13 +453,14 @@ function AssemblyLine() {
           />
         )}
         {showNew && <NewBoxDialog onCreated={addBox} onClose={() => setShowNew(false)} />}
+        {dryRun && <DryRunDialog plan={dryRun} onClose={() => setDryRun(null)} />}
       </div>
     </CanvasContext.Provider>
   );
 }
 
 // The message strip at the top-center of the canvas.
-function RunBanner({ run, banner, onOpenWaiting, onDismiss }) {
+function RunBanner({ run, banner, onOpenWaiting, onGate, onDismiss }) {
   let tone, icon, text, action;
   if (banner) {
     tone = banner.tone;
@@ -437,6 +472,21 @@ function RunBanner({ run, banner, onOpenWaiting, onDismiss }) {
       tone = "violet";
       icon = <span className="h-2 w-2 animate-pulse rounded-full bg-orange-700" />;
       text = `Running… ${done} of ${run.order.length} boxes finished`;
+    } else if (run.status === "waiting" && run.gate_node) {
+      // A box marked "Pause before running" is waiting for you.
+      tone = "amber";
+      icon = <PauseCircle size={15} />;
+      text = run.message;
+      action = (
+        <span className="flex shrink-0 gap-1.5">
+          <button onClick={() => onGate(true)} className="rounded-md bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-500">
+            Continue
+          </button>
+          <button onClick={() => onGate(false)} className="rounded-md bg-red-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-red-500">
+            Stop here
+          </button>
+        </span>
+      );
     } else if (run.status === "waiting") {
       tone = "amber";
       icon = <Hand size={15} />;
@@ -467,7 +517,8 @@ function RunBanner({ run, banner, onOpenWaiting, onDismiss }) {
   };
   const finished = banner || (run && !["running", "waiting"].includes(run.status));
   return (
-    <div className={`flex max-w-xl items-center gap-2 rounded-xl border px-3 py-2 text-sm shadow-lg backdrop-blur ${styles[tone]}`}>
+    // mt-14: sits BELOW the toolbars at the top, so it never covers the Stop button.
+    <div className={`mt-14 flex max-w-xl items-center gap-2 rounded-xl border px-3 py-2 text-sm shadow-lg backdrop-blur ${styles[tone]}`}>
       {icon}
       <span>{text}</span>
       {action}
@@ -476,6 +527,45 @@ function RunBanner({ run, banner, onOpenWaiting, onDismiss }) {
           <X size={14} />
         </button>
       )}
+    </div>
+  );
+}
+
+// The Dry run window: the run plan, box by box. Nothing has been sent to the AI.
+function DryRunDialog({ plan, onClose }) {
+  return (
+    <div className="absolute inset-0 z-30 grid place-items-center bg-black/30 p-6" onClick={onClose}>
+      <div className="flex max-h-full w-[640px] flex-col overflow-hidden rounded-2xl bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center gap-2 border-b border-zinc-200 px-5 py-3">
+          <ScanSearch size={17} className="text-orange-600" />
+          <h2 className="flex-1 font-semibold text-zinc-900">Dry run: what would happen</h2>
+          <button onClick={onClose} className="rounded p-1 text-zinc-500 hover:bg-zinc-200">
+            <X size={16} />
+          </button>
+        </div>
+        <p className="border-b border-zinc-100 px-5 py-2 text-xs text-zinc-500">
+          Nothing was sent to the AI and nothing was changed. Limits for a real run: at most {plan.limits.max_steps} AI steps and{" "}
+          {plan.limits.max_minutes} minutes of work (time waiting for you doesn't count).
+        </p>
+        <ol className="flex-1 space-y-3 overflow-y-auto px-5 py-4">
+          {plan.steps.map((st, i) => (
+            <li key={st.id} className={`rounded-xl border p-3 ${st.skip ? "border-zinc-200 bg-zinc-50 opacity-70" : "border-zinc-200"}`}>
+              <p className="text-sm font-semibold text-zinc-900">
+                {i + 1}. {st.name}{" "}
+                <span className="ml-1 rounded bg-zinc-100 px-1.5 py-0.5 text-[10px] font-medium uppercase text-zinc-600">{st.kind}</span>
+                {st.project && <span className="ml-2 text-xs font-normal text-zinc-500">in {st.project}</span>}
+              </p>
+              {st.inputs.length > 0 && <p className="mt-0.5 text-xs text-zinc-500">Gets input from: {st.inputs.join(", ")}</p>}
+              {st.notes.map((n) => (
+                <p key={n} className="mt-1 text-xs text-amber-800">• {n}</p>
+              ))}
+              {st.prompt && (
+                <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap rounded-lg bg-zinc-50 p-2 font-mono text-[11px] text-zinc-700">{st.prompt}</pre>
+              )}
+            </li>
+          ))}
+        </ol>
+      </div>
     </div>
   );
 }

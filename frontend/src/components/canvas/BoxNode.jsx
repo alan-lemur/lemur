@@ -31,6 +31,7 @@ const KIND = {
 const RUN_STYLE = {
   running: "border-orange-500 shadow-[0_0_0_3px_rgba(249,115,22,0.35)] animate-[pulse_2s_ease-in-out_infinite]",
   waiting: "border-amber-600 shadow-[0_0_0_3px_rgba(245,158,11,0.35)]",
+  gate: "border-amber-600 shadow-[0_0_0_3px_rgba(245,158,11,0.35)]",
   done: "border-emerald-500",
   error: "border-red-500 shadow-[0_0_0_3px_rgba(239,68,68,0.3)]",
   stopped: "border-zinc-400",
@@ -107,6 +108,19 @@ export default function BoxNode({ id, data, selected }) {
         />
       </div>
 
+      {/* "Pause before running": the run stops here and waits for you to press Continue */}
+      <label className="nodrag mx-3 mt-1.5 flex w-fit cursor-pointer items-center gap-1.5 text-[11px] text-zinc-600" onClick={(e) => e.stopPropagation()}>
+        <input
+          type="checkbox"
+          checked={!!data.pauseForApproval}
+          disabled={busy}
+          onChange={(e) => updateBoxData?.(id, { pauseForApproval: e.target.checked })}
+          className="accent-amber-600"
+        />
+        <Hand size={11} className={data.pauseForApproval ? "text-amber-600" : "text-zinc-400"} />
+        Pause before running
+      </label>
+
       {/* Body: run output / live text / error, or the normal summary */}
       <div className="px-3 pb-3 pt-1.5">
         <RunBody rs={rs} info={info} />
@@ -128,6 +142,7 @@ function RunBadge({ status }) {
     queued: [Clock, "Queued", "text-zinc-600 bg-zinc-200"],
     running: [Loader2, "Running", "text-orange-800 bg-orange-500/25"],
     waiting: [Hand, "Needs approval", "text-amber-800 bg-amber-500/20"],
+    gate: [Hand, "Paused for you", "text-amber-800 bg-amber-500/20"],
     done: [CheckCircle2, "Done", "text-emerald-700 bg-emerald-500/15"],
     error: [XCircle, "Failed", "text-red-700 bg-red-500/15"],
     skipped: [SkipForward, "Skipped", "text-zinc-500 bg-zinc-200"],
@@ -145,6 +160,14 @@ function RunBadge({ status }) {
 function RunBody({ rs, info }) {
   if (rs?.status === "error") {
     return <p className="rounded-md bg-red-50 p-2 text-xs leading-relaxed text-red-800">{rs.error}</p>;
+  }
+  if (rs?.status === "gate") {
+    return (
+      <div className="rounded-md bg-amber-50 p-2 text-xs text-amber-900">
+        <p className="mb-1 font-medium">Paused. It will send this to the AI (press Continue or Stop here at the top):</p>
+        <pre className="nowheel max-h-32 overflow-auto whitespace-pre-wrap font-mono text-[10px] text-zinc-700">{rs.gate_prompt}</pre>
+      </div>
+    );
   }
   if (rs?.status === "waiting") {
     return (

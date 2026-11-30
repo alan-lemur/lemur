@@ -12,6 +12,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 
 import activity
+import chain
 import database
 import providers
 
@@ -23,6 +24,8 @@ class SettingsUpdate(BaseModel):
     active_provider: str | None = None
     active_model: str | None = None
     anthropic_api_key: str | None = None  # send "" to remove the key
+    chain_max_steps: int | None = None     # Assembly Line limits (see chain.py)
+    chain_max_minutes: int | None = None
 
 
 def current_settings():
@@ -31,6 +34,7 @@ def current_settings():
         "active_model": database.get_setting("active_model", providers.DEFAULT_MODEL),
         # We never send the key itself back to the browser, only whether one exists.
         "has_anthropic_key": bool(database.get_setting("anthropic_api_key")),
+        **chain.limits(),
     }
 
 
@@ -45,6 +49,10 @@ def update_settings(body: SettingsUpdate):
         activity.log("data", "Active model changed", f"{body.active_provider or ''} {body.active_model or ''}".strip())
     if body.anthropic_api_key is not None:
         activity.log("security", "Claude API key " + ("saved" if body.anthropic_api_key.strip() else "removed"))
+    for key, value, top in (("chain_max_steps", body.chain_max_steps, 500), ("chain_max_minutes", body.chain_max_minutes, 240)):
+        if value is not None:
+            database.set_setting(key, str(max(1, min(value, top))))
+            activity.log("canvas", "Assembly Line limit changed", f"{key} = {max(1, min(value, top))}")
     if body.active_provider is not None:
         database.set_setting("active_provider", body.active_provider)
     if body.active_model is not None:

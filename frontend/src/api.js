@@ -219,6 +219,10 @@ export const getBoxSummaries = (boxes) => request("POST", "/api/canvases/summari
 export const runCanvas = (id) => request("POST", `/api/canvases/${id}/run`);
 export const getRunStatus = (id) => request("GET", `/api/canvases/${id}/run`);
 export const stopRun = (id) => request("POST", `/api/canvases/${id}/run/stop`);
+// A box marked "Pause before running": Continue (approve=true) or stop the run there.
+export const decideGate = (id, nodeId, approve) => request("POST", `/api/canvases/${id}/run/gate`, { node_id: nodeId, approve });
+// What a run WOULD do, without running anything.
+export const dryRunCanvas = (id) => request("GET", `/api/canvases/${id}/dry-run`);
 
 // ---- Train (Phase 6) ----------------------------------------------------------
 export const listExamples = () => request("GET", "/api/train/examples");

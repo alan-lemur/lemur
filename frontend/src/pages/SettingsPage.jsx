@@ -7,6 +7,7 @@
     - log out, change your password, and turn network access on/off (Security card)
     - back up and restore your chats, canvases, settings, and model versions
     - turn Safe mode on/off (no commands, no internet, no plugins)
+    - set the Assembly Line limits (max AI steps and minutes per run)
 */
 import { useEffect, useState } from "react";
 import { CheckCircle2, XCircle, KeyRound, RefreshCw, ShieldAlert, LogOut, Archive, RotateCcw, FolderOpen, ShieldCheck } from "lucide-react";
@@ -130,6 +131,7 @@ export default function SettingsPage() {
         </Card>
 
         <SafeModeCard />
+        <LimitsCard />
         <SecurityCard />
         <BackupCard />
       </div>
@@ -412,6 +414,52 @@ function SafeModeCard() {
       </div>
       {!on && <p className="mt-2 text-xs text-zinc-500">Turning it on also stops anything running right now. Turning it off needs your password.</p>}
       {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
+    </Card>
+  );
+}
+
+// ---- Assembly Line limits -------------------------------------------------------------
+function LimitsCard() {
+  const [steps, setSteps] = useState("");
+  const [minutes, setMinutes] = useState("");
+  const [saved, setSaved] = useState("");
+
+  useEffect(() => {
+    getSettings().then((s) => {
+      setSteps(String(s.max_steps));
+      setMinutes(String(s.max_minutes));
+    });
+  }, []);
+
+  async function save() {
+    const s = await updateSettings({ chain_max_steps: Number(steps) || 1, chain_max_minutes: Number(minutes) || 1 });
+    setSteps(String(s.max_steps));
+    setMinutes(String(s.max_minutes));
+    setSaved("Saved.");
+    setTimeout(() => setSaved(""), 2000);
+  }
+
+  const input = "w-20 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm outline-none";
+  return (
+    <Card
+      title="Assembly Line limits"
+      subtitle="A run stops automatically when it goes over either limit, so a stuck or looping chain can't run forever. Time spent waiting for your approval doesn't count."
+    >
+      <div className="flex flex-wrap items-center gap-3 text-sm text-zinc-700">
+        <label className="flex items-center gap-2">
+          Max AI steps per run
+          <input type="number" min={1} max={500} value={steps} onChange={(e) => setSteps(e.target.value)} className={input} />
+        </label>
+        <label className="flex items-center gap-2">
+          Max minutes per run
+          <input type="number" min={1} max={240} value={minutes} onChange={(e) => setMinutes(e.target.value)} className={input} />
+        </label>
+        <button onClick={save} className="rounded-lg bg-orange-500 px-4 py-2 text-sm font-medium text-white hover:bg-orange-600">
+          Save
+        </button>
+        {saved && <span className="text-xs text-emerald-600">{saved}</span>}
+      </div>
+      <p className="mt-2 text-xs text-zinc-500">One AI step = one reply from the AI. A Chat box uses 1; a Code box uses one per reply while it works.</p>
     </Card>
   );
 }

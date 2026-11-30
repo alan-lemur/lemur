@@ -176,6 +176,30 @@ async def run(canvas_id: str):
         raise HTTPException(400, str(e))
 
 
+class GateDecision(BaseModel):
+    node_id: str
+    approve: bool
+
+
+@router.post("/{canvas_id}/run/gate")
+def gate(canvas_id: str, body: GateDecision):
+    """Continue (or stop at) a box that's paused for your approval."""
+    try:
+        chain.decide_gate(canvas_id, body.node_id, body.approve)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return {"ok": True}
+
+
+@router.get("/{canvas_id}/dry-run")
+def dry_run(canvas_id: str):
+    """What a run WOULD do, without running anything."""
+    try:
+        return chain.dry_run(canvas_id)
+    except (chain.LoopError, ValueError) as e:
+        raise HTTPException(400, str(e))
+
+
 @router.get("/{canvas_id}/run")
 def run_status(canvas_id: str):
     return chain.public(chain.RUNS.get(canvas_id))

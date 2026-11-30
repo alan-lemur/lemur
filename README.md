@@ -207,6 +207,7 @@ Everything saves automatically. The menu at the top-left renames, switches, crea
 - **Emergency Stop.** The red **Stop all** button in the sidebar (or **⌘ + .**) instantly stops every running command, Assembly Line run, training, and AI reply.
 - **Safe mode** (Settings): a lockdown switch. While on, there are no terminal commands, no internet (Claude and downloads are off), and no plugins. Turning it off needs your password.
 - **Activity log.** The **Activity** section lists everything that happened: AI requests, approvals, commands, model calls (marked LOCAL or CLOUD), logins, blocked requests, backups. Search it, filter it, and export it as CSV. Secrets are hidden before anything is logged.
+- **Assembly Line guard rails.** Tick **Pause before running** on any box and the run stops in front of it, shows exactly what it will send to the AI, and waits for **Continue** or **Stop here**. Every run has limits on AI steps and minutes of work (time waiting for you doesn't count; change them in Settings). A box whose AI keeps asking for the same thing is stopped as a loop. **Dry run** shows the order, prompts, and pauses without running anything. The big red **STOP RUN** button ends a run at any time.
 - **Nothing changes without your click.** Every file change shows a before/after diff and every command is shown in full, and both wait for **Approve**. This also applies in the middle of an Assembly Line run.
 - **Folders that are too broad are refused**: your whole home folder, Desktop, Documents, Downloads, and any folder that contains this app itself.
 
