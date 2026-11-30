@@ -160,9 +160,15 @@ export async function emergencyStop() {
     // Backend first (so it can count what it stopped), then cancel the page's own requests.
     return await request("POST", "/api/emergency-stop");
   } finally {
-    emergencyController.abort();
-    emergencyController = new AbortController(); // fresh one for whatever you do next
+    abortPageRequests();
   }
+}
+
+// Cancel every AI reply / command stream this page is waiting on. Also used by the
+// menu-bar icon's Emergency Stop (the app stops the backend side itself).
+export function abortPageRequests() {
+  emergencyController.abort();
+  emergencyController = new AbortController(); // fresh one for whatever you do next
 }
 
 // The general version: POST some JSON, then call onEvent() for each line that streams back.

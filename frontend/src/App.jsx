@@ -18,7 +18,7 @@ import TrainPage from "./pages/TrainPage.jsx";
 import ActivityPage from "./pages/ActivityPage.jsx";
 import HomePage from "./pages/HomePage.jsx";
 import LoginScreen from "./components/LoginScreen.jsx";
-import { getAuthStatus, emergencyStop, getSafeMode } from "./api.js";
+import { getAuthStatus, emergencyStop, getSafeMode, abortPageRequests } from "./api.js";
 
 export default function App() {
   // Login state from the backend: null = still checking.
@@ -65,7 +65,13 @@ export default function App() {
       }
     }
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    // The menu-bar icon's Emergency Stop (desktop/launcher.py) stops the backend itself,
+    // then sends this so the page cancels its own requests too.
+    window.addEventListener("lemur:abort-requests", abortPageRequests);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("lemur:abort-requests", abortPageRequests);
+    };
   }, []);
 
   // Lemur opens on Home. While it's open, the current section survives a page refresh

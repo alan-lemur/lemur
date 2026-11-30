@@ -111,7 +111,11 @@ To keep it in your Dock: while Lemur is open, right-click its lemur icon in the 
 
 **Open:** click Lemur in the Dock, or press **⌘ Space**, type `Lemur`, and press **Enter**. It starts Ollama for you if it isn't running. The first open after you've changed Lemur's code takes a couple of seconds longer, while it rebuilds.
 
-**Quit:** press **⌘Q** (or close the window). This also stops any command or training that was still running.
+**Close vs. quit:**
+- **Closing the window** (red button) keeps Lemur running in the **menu bar**: a lemur icon at the top right of your screen. Assembly Line runs, commands, and training keep going while the window is closed. Lemur also locks, so it asks for your password when you open it again.
+- **The menu-bar icon** has **Open Lemur**, **Emergency Stop**, and **Quit Lemur**. Opening Lemur.app again also brings the window back.
+- **⌘Q** (or **Quit Lemur**) really quits. This also stops any command or training that was still running.
+- Prefer closing to mean quitting? Turn off **Settings → Menu bar → Keep running in the menu bar**. You can also turn off the password-on-reopen there.
 
 ### Developer mode (optional)
 

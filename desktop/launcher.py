@@ -10,8 +10,13 @@ What happens when you open Lemur:
      API and the website, so no separate web server is needed.
   4. Open a native Mac window showing Lemur. It uses WebKit, the same engine as
      Safari, through a library called pywebview.
-  5. When you close the window (or press ⌘Q), shut everything down, including
-     any command or training that was still running.
+  5. A lemur icon appears in the MENU BAR (top right of your screen).
+     - Closing the window (red button) only HIDES it: Lemur keeps running in the
+       menu bar, so Assembly Line runs, commands and training carry on. Click the
+       icon -> Open Lemur to bring it back (or open Lemur.app again).
+     - It also locks Lemur, so reopening asks for your password (Settings → Menu bar).
+     - ⌘Q, or the icon's "Quit Lemur", really quits and stops everything.
+     Turn off "Keep running in the menu bar" in Settings and closing the window quits, like before.
 
 Everything Lemur prints goes to data/logs/lemur.log. Look there if it won't start.
 
@@ -214,6 +219,160 @@ def brand_the_app():
         log(f"Couldn't set the Dock icon (ignored): {e}")
 
 
+# ---------------------------------------------------------------------------
+# 5. The menu-bar icon, and "close the window = keep running"
+# ---------------------------------------------------------------------------
+# macOS calls these pieces through PyObjC, the bridge between Python and Apple's
+# AppKit library (the toolkit every Mac app's windows and menus are made of).
+
+QUITTING = False   # True once a real quit (⌘Q / "Quit Lemur") has started
+STATE = {}         # the window, the server, and the menu-bar item, filled in by main()
+
+
+def setting_on(key: str) -> bool:
+    import database  # backend/database.py (the backend runs inside this app)
+    return database.get_setting(key, "on") != "off"
+
+
+def on_window_closing():
+    """The window is about to close. Return False to cancel the close (= hide instead)."""
+    # No icon (it failed to appear)? Then hiding would leave no way back, so quit instead.
+    if QUITTING or not STATE.get("status_item") or not setting_on("menu_bar_mode"):
+        stop_everything(STATE["server"])
+        return None  # let it close; the app quits
+    hide_to_menu_bar()
+    return False
+
+
+def hide_to_menu_bar():
+    from AppKit import NSApplication
+
+    STATE["window"].hide()
+    if setting_on("lock_on_close"):
+        import security
+        security.end_all_sessions()  # log out now: reopening asks for the password
+        STATE["locked"] = True
+    # "Accessory" = no Dock icon while hidden, like other menu-bar apps.
+    NSApplication.sharedApplication().setActivationPolicy_(1)
+    log("Window closed. Lemur keeps running in the menu bar.")
+
+
+def open_window():
+    from AppKit import NSApplication
+
+    NSApplication.sharedApplication().setActivationPolicy_(0)  # "Regular": Dock icon back
+    window = STATE["window"]
+
+    def show():
+        if STATE.pop("locked", False):
+            # Tell the page it's been logged out, so it shows the password screen
+            # before anything else. (On another thread: evaluate_js waits for an answer.)
+            window.evaluate_js("window.dispatchEvent(new Event('lemur:logged-out'))")
+        window.show()
+
+    threading.Thread(target=show, daemon=True).start()
+
+
+def menu_emergency_stop():
+    """Same as the red Stop all button, but works even while the window is hidden or locked."""
+    import asyncio
+    import main as backend_main
+    import safety
+
+    def run():
+        try:
+            async def stop():
+                return safety.emergency_stop()
+            stopped = asyncio.run_coroutine_threadsafe(stop(), backend_main.app.state.loop).result(timeout=10)
+            STATE["window"].evaluate_js("window.dispatchEvent(new Event('lemur:abort-requests'))")
+            parts = [f"{stopped['commands']} command(s)" if stopped["commands"] else "",
+                     f"{stopped['runs']} Assembly Line run(s)" if stopped["runs"] else "",
+                     "training" if stopped["training"] else ""]
+            text = "Stopped " + (", ".join(p for p in parts if p) or "everything") + "."
+        except Exception as e:
+            text = f"Emergency Stop problem: {e}"
+        log(f"Menu bar Emergency Stop: {text}")
+        notify(text)
+
+    threading.Thread(target=run, daemon=True).start()
+
+
+def notify(text: str):
+    """A normal Mac notification (top right of the screen)."""
+    safe = text.replace("\\", "\\\\").replace('"', '\\"')
+    subprocess.run(["osascript", "-e", f'display notification "{safe}" with title "Lemur"'], capture_output=True)
+
+
+def install_menu_bar():
+    """Set up the menu-bar icon and teach the app the difference between
+    "close the window" (hide) and "quit" (really stop). Call before webview.start()."""
+    import objc
+    from AppKit import NSApplication, NSImage, NSMenu, NSMenuItem, NSObject, NSStatusBar
+    from PyObjCTools import AppHelper
+    from webview.platforms.cocoa import BrowserView
+
+    class LemurAppDelegate(BrowserView.AppDelegate):
+        def applicationShouldTerminate_(self, app):
+            # A real quit (⌘Q, the Dock's Quit, or our menu's Quit Lemur). Mark it, so the
+            # window's closing handler lets it close instead of hiding it.
+            global QUITTING
+            QUITTING = True
+            answer = objc.super(LemurAppDelegate, self).applicationShouldTerminate_(app)
+            if not answer:
+                QUITTING = False
+            return answer
+
+        def applicationShouldHandleReopen_hasVisibleWindows_(self, app, has_visible):
+            open_window()  # you opened Lemur.app (or clicked its Dock icon) while it was hidden
+            return True
+
+    # pywebview uses this delegate for the app if one is already there.
+    BrowserView._shared_app_delegate = LemurAppDelegate.alloc().init()
+
+    class MenuTarget(NSObject):
+        def openLemur_(self, sender):
+            open_window()
+
+        def emergencyStop_(self, sender):
+            menu_emergency_stop()
+
+        def quitLemur_(self, sender):
+            global QUITTING
+            QUITTING = True
+            NSApplication.sharedApplication().terminate_(None)
+
+    def create_status_item():
+        target = MenuTarget.alloc().init()
+        item = NSStatusBar.systemStatusBar().statusItemWithLength_(-1)  # -1 = as wide as needed
+        if ICON_PNG.exists():
+            image = NSImage.alloc().initWithContentsOfFile_(str(ICON_PNG))
+            image.setSize_((18, 18))
+            item.button().setImage_(image)
+        else:
+            item.button().setTitle_("Lemur")
+        item.button().setToolTip_("Lemur")
+
+        menu = NSMenu.alloc().init()
+        menu.setAutoenablesItems_(False)
+        header = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_("Lemur is running", None, "")
+        header.setEnabled_(False)
+        menu.addItem_(header)
+        menu.addItem_(NSMenuItem.separatorItem())
+        for title, action in (("Open Lemur", "openLemur:"), ("Emergency Stop", "emergencyStop:")):
+            entry = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(title, action, "")
+            entry.setTarget_(target)
+            menu.addItem_(entry)
+        menu.addItem_(NSMenuItem.separatorItem())
+        quit_item = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_("Quit Lemur", "quitLemur:", "")
+        quit_item.setTarget_(target)
+        menu.addItem_(quit_item)
+        item.setMenu_(menu)
+        # Keep Python references, or the icon disappears when they're garbage-collected.
+        STATE["status_item"], STATE["menu_target"] = item, target
+
+    AppHelper.callAfter(create_status_item)  # runs on the main thread once the app is up
+
+
 def main():
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     log_file = open(LOG_DIR / "lemur.log", "a", buffering=1)
@@ -248,10 +407,16 @@ def main():
         background_color="#E9E9EB",
         text_select=True,  # let you select and copy text (off by default in pywebview)
     )
-    # Quitting (⌘Q) ends the app before webview.start() below returns, so clean up in the
-    # window's "closing" event instead. It fires for ⌘Q and for clicking the red close button.
-    window.events.closing += lambda: stop_everything(server)
+    # The window's "closing" event fires for ⌘Q AND for the red close button. With
+    # menu-bar mode on, the red button only hides the window (see on_window_closing).
+    # Quitting ends the app before webview.start() returns, so cleanup happens there too.
+    STATE["window"], STATE["server"] = window, server
+    window.events.closing += on_window_closing
 
+    try:
+        install_menu_bar()
+    except Exception as e:  # never let the menu-bar icon stop Lemur from opening
+        log(f"Couldn't add the menu-bar icon (ignored): {e}")
     brand_the_app()
     # private_mode=False + storage_path: remember things like the last open chat between launches.
     webview.start(private_mode=False, storage_path=str(DATA_DIR / "webview"))

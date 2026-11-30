@@ -30,6 +30,8 @@ class SettingsUpdate(BaseModel):
     chain_max_minutes: int | None = None
     cloud_daily_cap: float | None = None   # dollars per day for Claude (cloud_guard.py)
     cloud_redaction: bool | None = None    # hide emails/keys/... before sending to Claude
+    menu_bar_mode: bool | None = None      # closing the window keeps Lemur running in the menu bar
+    lock_on_close: bool | None = None      # ...and asks for the password when you open it again
 
 
 def current_settings():
@@ -41,6 +43,9 @@ def current_settings():
         "key_storage": secrets_store.where_stored(),  # "keychain" (or "file" as a fallback)
         **chain.limits(),
         "cloud": cloud_guard.status(),  # today's estimated Claude spending, cap, redaction on/off
+        # The Lemur app (desktop/launcher.py) reads these when you close its window.
+        "menu_bar_mode": database.get_setting("menu_bar_mode", "on") != "off",
+        "lock_on_close": database.get_setting("lock_on_close", "on") != "off",
     }
 
 
@@ -66,6 +71,13 @@ def update_settings(body: SettingsUpdate):
     if body.cloud_redaction is not None:
         database.set_setting("cloud_redaction", "on" if body.cloud_redaction else "off")
         activity.log("safety", "Redaction before cloud turned " + ("ON" if body.cloud_redaction else "OFF"))
+    if body.menu_bar_mode is not None:
+        database.set_setting("menu_bar_mode", "on" if body.menu_bar_mode else "off")
+        activity.log("data", "Keep running in the menu bar turned " + ("ON" if body.menu_bar_mode else "OFF"))
+    if body.lock_on_close is not None:
+        database.set_setting("lock_on_close", "on" if body.lock_on_close else "off")
+        activity.log("security", "Password when reopening from the menu bar turned " + ("ON" if body.lock_on_close else "OFF"),
+                     status="" if body.lock_on_close else "weaker")
     if body.active_provider is not None:
         database.set_setting("active_provider", body.active_provider)
     if body.active_model is not None:

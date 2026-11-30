@@ -151,6 +151,13 @@ Code: `backend/safety.py`.
 
   Local chat and approved file edits still work. Turning it on also stops anything running. **Turning it off needs your password.** A green banner shows while it's on.
 
+- **Menu-bar mode** (`desktop/launcher.py`, Settings → Menu bar). Closing the Lemur app's window hides it instead of quitting, so automations keep running, and a lemur icon stays in the menu bar.
+  - **Lemur locks when the window closes** (on by default): every login session ends at that moment, so opening it again from the menu bar, Lemur.app or the Dock asks for your password. Work that was already running keeps going.
+  - **Why it locks:** before menu-bar mode, closing the window quit Lemur, so the next open always needed the password. Without the lock, closing the window would leave Lemur open to anyone who sits down at your Mac. The lock keeps it as safe as before. Turning the lock off is logged in the Activity log.
+  - The icon's **Emergency Stop** works even while the window is hidden or locked. It stops commands, Assembly Line runs, and training, and shows a Mac notification saying what it stopped.
+  - The backend keeps listening while the window is hidden, with the same rules as always: this Mac only (unless you turned on network access), and a login needed for everything.
+  - **⌘Q** or **Quit Lemur** stops everything for real. If the menu-bar icon can't be created, closing the window quits instead, so Lemur is never left running invisibly.
+
 ## 9. The Activity log
 
 Code: `backend/activity.py`. The **Activity** section in the sidebar.

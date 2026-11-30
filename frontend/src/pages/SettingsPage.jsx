@@ -144,6 +144,7 @@ export default function SettingsPage() {
 
         <SafeModeCard />
         <LimitsCard />
+        <MenuBarCard />
         <CommandSafetyCard />
         <SecurityCheckCard />
         <SecurityCard />
@@ -434,6 +435,53 @@ function SafeModeCard() {
 }
 
 // ---- Assembly Line limits -------------------------------------------------------------
+// ---- Menu bar: keep Lemur running after you close its window (desktop/launcher.py) ----
+function MenuBarCard() {
+  const [s, setS] = useState(null);
+  useEffect(() => {
+    getSettings().then(setS).catch(() => {});
+  }, []);
+  if (!s) return null;
+
+  async function change(key, value) {
+    setS(await updateSettings({ [key]: value }));
+  }
+
+  return (
+    <Card
+      title="Menu bar"
+      subtitle="For the Lemur app (not ./start.sh in the browser). Changes apply the next time you close the window."
+    >
+      <label className="mb-3 flex items-start gap-2 text-sm text-zinc-800">
+        <input type="checkbox" checked={s.menu_bar_mode} onChange={(e) => change("menu_bar_mode", e.target.checked)} className="mt-1 accent-orange-500" />
+        <span>
+          <span className="font-medium">Keep running in the menu bar when I close the window</span>
+          <span className="block text-xs text-zinc-500">
+            Closing the window hides it; the lemur icon stays at the top right of your screen, and Assembly Line runs,
+            commands, and training keep going. Click the icon to open Lemur again, stop everything, or quit. ⌘Q always quits.
+          </span>
+        </span>
+      </label>
+      <label className={`flex items-start gap-2 text-sm text-zinc-800 ${s.menu_bar_mode ? "" : "opacity-40"}`}>
+        <input
+          type="checkbox"
+          checked={s.lock_on_close}
+          disabled={!s.menu_bar_mode}
+          onChange={(e) => change("lock_on_close", e.target.checked)}
+          className="mt-1 accent-orange-500"
+        />
+        <span>
+          <span className="font-medium">Ask for my password when I open it again</span> (recommended)
+          <span className="block text-xs text-zinc-500">
+            Locks Lemur as soon as the window closes, so someone else at your Mac can't open it from the menu bar.
+            Work that's already running keeps going.
+          </span>
+        </span>
+      </label>
+    </Card>
+  );
+}
+
 function LimitsCard() {
   const [steps, setSteps] = useState("");
   const [minutes, setMinutes] = useState("");
