@@ -105,7 +105,20 @@ def build_frontend_if_needed():
         log("Installing website libraries (first time only)…")
         subprocess.run([npm, "install"], cwd=FRONTEND, env=env, check=True)
     log("Building the website…")
-    subprocess.run([npm, "run", "build"], cwd=FRONTEND, env=env, check=True)
+    result = subprocess.run([npm, "run", "build"], cwd=FRONTEND, env=env, capture_output=True, text=True)
+    if result.returncode == 0:
+        return
+    # Write npm's own explanation into the log, so the reason isn't lost.
+    details = "\n".join((result.stdout + result.stderr).strip().splitlines()[-25:])
+    log(f"Website build failed (exit {result.returncode}). npm said:\n{details}")
+    if built.exists():
+        # An older working build is still there: open with that instead of refusing to start.
+        log("Using the previous build of the website instead.")
+        return
+    raise RuntimeError(
+        "Lemur couldn't build its window contents. The reason is at the end of data/logs/lemur.log "
+        "(in Lemur's folder). Running ./desktop/make_app.sh in Terminal usually fixes it."
+    )
 
 
 # ---------------------------------------------------------------------------
