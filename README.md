@@ -1,4 +1,4 @@
-# Lemur 0.4.0
+# Lemur 0.4.1
 
 
 <img src="desktop/icon/lemur-1024.png" alt="Lemur icon" width="96" align="right" />
@@ -113,7 +113,8 @@ To keep it in your Dock: while Lemur is open, right-click its lemur icon in the 
 
 **Close vs. quit:**
 - **Closing the window** (red button) keeps Lemur running in the **menu bar**: a lemur icon at the top right of your screen. Assembly Line runs, commands, and training keep going while the window is closed. Lemur also locks, so it asks for your password when you open it again.
-- **The menu-bar icon** has **Open Lemur**, **Emergency Stop**, and **Quit Lemur**. Opening Lemur.app again also brings the window back.
+- **The menu-bar icon** has **Open Lemur**, **Emergency Stop**, and **Quit Lemur**. Opening Lemur.app again also brings the window back. Hold **⌘** and drag the icon to move it; it stays where you put it.
+- No icon? `./desktop/make_app.sh` needs Apple's command-line tools to build Lemur.app's launcher (`xcode-select --install`). Without them, macOS hides the icon, and the red button quits Lemur instead.
 - **⌘Q** (or **Quit Lemur**) really quits. This also stops any command or training that was still running.
 - Prefer closing to mean quitting? Turn off **Settings → Menu bar → Keep running in the menu bar**. You can also turn off the password-on-reopen there.
 
