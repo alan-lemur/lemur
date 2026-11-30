@@ -1,4 +1,4 @@
-# Lemur 0.3.0
+# Lemur 0.3.1
 
 
 <img src="desktop/icon/lemur-1024.png" alt="Lemur icon" width="96" align="right" />
