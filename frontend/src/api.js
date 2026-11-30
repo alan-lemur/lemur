@@ -8,6 +8,12 @@
   fetch() directly, so if an address ever changes we fix it here only.
 */
 
+// If the server says "please log in" (status 401: your session ended, e.g. Lemur
+// restarted), tell the app so it can show the login screen. App.jsx listens for this.
+function noticeLoggedOut(res) {
+  if (res.status === 401) window.dispatchEvent(new Event("lemur:logged-out"));
+}
+
 // Small helper: send a request, turn errors into readable messages, return JSON.
 async function request(method, url, body) {
   const res = await fetch(url, {
@@ -15,6 +21,7 @@ async function request(method, url, body) {
     headers: body ? { "Content-Type": "application/json" } : undefined,
     body: body ? JSON.stringify(body) : undefined,
   });
+  noticeLoggedOut(res);
   if (!res.ok) {
     let detail = await res.text();
     try {
@@ -52,6 +59,7 @@ export async function uploadFiles(convId, fileList) {
   const form = new FormData();
   for (const f of fileList) form.append("files", f);
   const res = await fetch(`/api/conversations/${convId}/files`, { method: "POST", body: form });
+  noticeLoggedOut(res);
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
     const detail = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail);
@@ -59,6 +67,15 @@ export async function uploadFiles(convId, fileList) {
   }
   return res.json();
 }
+
+// ---- Login (see backend/security.py) ------------------------------------
+export const getAuthStatus = () => request("GET", "/api/auth/status");
+export const setupPassword = (password) => request("POST", "/api/auth/setup", { password });
+export const login = (password) => request("POST", "/api/auth/login", { password });
+export const logout = () => request("POST", "/api/auth/logout");
+export const changePassword = (currentPassword, newPassword) =>
+  request("POST", "/api/auth/password", { current_password: currentPassword, new_password: newPassword });
+export const setNetworkAccess = (password, on) => request("POST", "/api/auth/network", { password, on });
 
 // ---- Settings & models ---------------------------------------------------
 export const getSettings = () => request("GET", "/api/settings");
@@ -88,6 +105,7 @@ export async function streamNdjson(url, body, onEvent, signal) {
     body: JSON.stringify(body ?? {}),
     signal,
   });
+  noticeLoggedOut(res);
   if (!res.ok) {
     let detail = await res.text();
     try {
@@ -171,6 +189,7 @@ export async function importExamples(file) {
   const form = new FormData();
   form.append("file", file);
   const res = await fetch("/api/train/examples/import", { method: "POST", body: form });
+  noticeLoggedOut(res);
   if (!res.ok) throw new Error(`Import failed (${res.status})`);
   return res.json();
 }

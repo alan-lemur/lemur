@@ -8,15 +8,27 @@
   "State" (useState) is data a component remembers. When it changes,
   React redraws that part of the page automatically.
 */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Sidebar from "./components/Sidebar.jsx";
 import ChatPage from "./pages/ChatPage.jsx";
 import SettingsPage from "./pages/SettingsPage.jsx";
 import CodeBuilderPage from "./pages/CodeBuilderPage.jsx";
 import AssemblyLinePage from "./pages/AssemblyLinePage.jsx";
 import TrainPage from "./pages/TrainPage.jsx";
+import LoginScreen from "./components/LoginScreen.jsx";
+import { getAuthStatus } from "./api.js";
 
 export default function App() {
+  // Login state from the backend: null = still checking.
+  const [auth, setAuth] = useState(null);
+  const refreshAuth = () => getAuthStatus().then(setAuth).catch(() => setAuth({ has_password: true, logged_in: false }));
+
+  useEffect(() => {
+    refreshAuth();
+    // api.js fires this whenever the server answers "please log in".
+    window.addEventListener("lemur:logged-out", refreshAuth);
+    return () => window.removeEventListener("lemur:logged-out", refreshAuth);
+  }, []);
   // Remember which section is open, even after a page refresh.
   const [section, setSection] = useState(() => localStorage.getItem("section") || "chat");
 
@@ -24,6 +36,9 @@ export default function App() {
     setSection(next);
     localStorage.setItem("section", next);
   }
+
+  if (!auth) return null; // a split second while we ask the backend
+  if (!auth.logged_in) return <LoginScreen status={auth} onDone={refreshAuth} />;
 
   return (
     <div className="flex h-full">

@@ -4,11 +4,14 @@
     - see whether Ollama (the local model runner) is working, and which models you have
     - pick the active model
     - paste in an optional Claude API key to use cloud models
+    - log out, change your password, and turn network access on/off (Security card)
 */
 import { useEffect, useState } from "react";
-import { CheckCircle2, XCircle, KeyRound, RefreshCw } from "lucide-react";
+import { CheckCircle2, XCircle, KeyRound, RefreshCw, ShieldAlert, LogOut } from "lucide-react";
 import ModelPicker from "../components/ModelPicker.jsx";
-import { getSettings, listModels, updateSettings } from "../api.js";
+import {
+  getSettings, listModels, updateSettings, getAuthStatus, logout, changePassword, setNetworkAccess,
+} from "../api.js";
 
 export default function SettingsPage() {
   const [settings, setSettings] = useState(null);
@@ -122,6 +125,8 @@ export default function SettingsPage() {
           </div>
           {saved && <p className="mt-2 text-xs text-emerald-600">{saved}</p>}
         </Card>
+
+        <SecurityCard />
       </div>
     </div>
   );
@@ -143,5 +148,113 @@ function Status({ ok, text }) {
       {ok ? <CheckCircle2 size={16} className="mt-0.5 shrink-0" /> : <XCircle size={16} className="mt-0.5 shrink-0" />}
       <span>{text}</span>
     </div>
+  );
+}
+
+// ---- Security: log out, change password, network access ------------------------
+function SecurityCard() {
+  const [auth, setAuth] = useState(null);
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [netPassword, setNetPassword] = useState("");
+  const [message, setMessage] = useState({ text: "", ok: true });
+
+  const load = () => getAuthStatus().then(setAuth);
+  useEffect(() => {
+    load();
+  }, []);
+
+  function show(text, ok = true) {
+    setMessage({ text, ok });
+  }
+
+  async function onChangePassword() {
+    try {
+      await changePassword(current, next);
+      setCurrent("");
+      setNext("");
+      show("Password changed.");
+    } catch (e) {
+      show(e.message, false);
+    }
+  }
+
+  async function onNetwork(turnOn) {
+    if (
+      turnOn &&
+      !window.confirm(
+        "Turn on network access?\n\nOther computers and phones on the same Wi-Fi will be able to reach Lemur's login page. " +
+          "Anyone who knows your password could then chat, edit files in your projects, and run commands. " +
+          "The connection is not encrypted, so only do this on a network you trust (never public Wi-Fi)."
+      )
+    )
+      return;
+    try {
+      const r = await setNetworkAccess(netPassword, turnOn);
+      setNetPassword("");
+      show(r.note);
+      load();
+    } catch (e) {
+      show(e.message, false);
+    }
+  }
+
+  if (!auth) return null;
+  const input = "flex-1 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm outline-none";
+
+  return (
+    <Card title="Security" subtitle="Lemur asks for your password each time it opens. It only accepts connections from this Mac unless you turn on network access.">
+      <div className="space-y-5">
+        <button
+          onClick={() => logout().then(() => window.dispatchEvent(new Event("lemur:logged-out")))}
+          className="flex items-center gap-1.5 rounded-lg border border-zinc-300 px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-200"
+        >
+          <LogOut size={14} /> Log out
+        </button>
+
+        <div>
+          <p className="mb-2 text-sm font-medium text-zinc-800">Change password</p>
+          <div className="flex gap-2">
+            <input type="password" value={current} onChange={(e) => setCurrent(e.target.value)} placeholder="Current password" className={input} />
+            <input type="password" value={next} onChange={(e) => setNext(e.target.value)} placeholder="New password" className={input} />
+            <button
+              onClick={onChangePassword}
+              disabled={!current || !next}
+              className="rounded-lg bg-orange-500 px-4 text-sm font-medium text-white hover:bg-orange-600 disabled:bg-zinc-200 disabled:text-zinc-400"
+            >
+              Change
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <p className="flex items-center gap-1.5 text-sm font-medium text-zinc-800">
+            <ShieldAlert size={15} className={auth.network_access ? "text-red-600" : "text-zinc-500"} />
+            Network access: {auth.network_access ? <span className="text-red-600">ON</span> : "off (recommended)"}
+          </p>
+          <p className="mb-2 mt-0.5 text-xs text-zinc-500">
+            {auth.network_access !== auth.serving_network
+              ? "Changed. Quit and reopen Lemur for this to take effect."
+              : auth.network_access
+                ? "Other devices on your network can reach Lemur's login page."
+                : "Only this Mac can reach Lemur. Turning this on lets other devices on your Wi-Fi log in."}
+          </p>
+          <div className="flex gap-2">
+            <input type="password" value={netPassword} onChange={(e) => setNetPassword(e.target.value)} placeholder="Your password" className={input} />
+            <button
+              onClick={() => onNetwork(!auth.network_access)}
+              disabled={!netPassword}
+              className={`rounded-lg px-4 text-sm font-medium disabled:bg-zinc-200 disabled:text-zinc-400 ${
+                auth.network_access ? "bg-zinc-950 text-white hover:bg-zinc-800" : "border border-red-300 text-red-700 hover:bg-red-50"
+              }`}
+            >
+              {auth.network_access ? "Turn off" : "Turn on…"}
+            </button>
+          </div>
+        </div>
+
+        {message.text && <p className={`text-xs ${message.ok ? "text-emerald-600" : "text-red-600"}`}>{message.text}</p>}
+      </div>
+    </Card>
   );
 }

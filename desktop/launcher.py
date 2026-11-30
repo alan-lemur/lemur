@@ -144,7 +144,16 @@ def start_backend():
         def capture_signals(self):
             yield
 
-    server = BackgroundServer(uvicorn.Config(main.app, host="127.0.0.1", port=PORT, log_level="warning"))
+    # Lemur only listens on 127.0.0.1 ("this computer only"). The one exception: if you
+    # turned on "Network access" in Settings, it listens on 0.0.0.0 ("any computer on
+    # your Wi-Fi") and still requires the login password.
+    import security
+    host = "127.0.0.1"
+    if security.network_access_on() and security.has_password():
+        host = "0.0.0.0"
+        main.app.state.serving_network = True
+        log("WARNING: network access is ON. Other devices on your network can reach Lemur's login page.")
+    server = BackgroundServer(uvicorn.Config(main.app, host=host, port=PORT, log_level="warning"))
     threading.Thread(target=server.run, name="lemur-backend", daemon=True).start()
 
     for _ in range(150):  # wait up to ~15 seconds for it to answer

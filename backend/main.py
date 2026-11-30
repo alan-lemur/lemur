@@ -21,16 +21,22 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
 import database
-from routes import canvas, chat, code, files, settings, train
+import security
+from routes import auth, canvas, chat, code, files, settings, train
 
 # Make sure the database tables exist before anything else happens.
 database.init_db()
 database.mark_interrupted_versions()  # clean up after a training run that was cut off
 
 app = FastAPI(title="Lemur")
+app.state.serving_network = False  # the launcher sets this to True only if network access is on
+
+# The front door lock (see security.py): blocks other websites, and requires login for /api.
+app.middleware("http")(security.guard)
 
 
 # Plug in each section's endpoints.
+app.include_router(auth.router)
 app.include_router(chat.router)
 app.include_router(settings.router)
 app.include_router(files.router)

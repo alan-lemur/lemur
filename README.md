@@ -99,6 +99,8 @@ The **first** time takes a few minutes. It installs a tool called `uv`, a privat
 
 Press **⌘ Command + Space**, type `Lemur`, and press **Enter**. Lemur opens in its own window.
 
+The first time, Lemur asks you to **create a password** (at least 8 characters). After that it asks for it each time Lemur opens. It keeps other programs and websites on your Mac out of Lemur.
+
 To keep it in your Dock: while Lemur is open, right-click its lemur icon in the Dock, then choose **Options → Keep in Dock**.
 
 ---
@@ -193,6 +195,7 @@ Everything saves automatically. The menu at the top-left renames, switches, crea
 
 ## 5. How you stay in control (safety)
 
+- **A password and a locked front door.** Lemur only accepts connections from this Mac (127.0.0.1), refuses requests sent by other websites you visit, and needs your password before anything works. Network access for other devices is off unless you turn it on in **Settings → Security**, and doing that shows a warning first.
 - **Local by default.** The AI runs on your Mac, and your chats and files stay in `data/`. Only Claude models (if you add a key) send messages out.
 - **The Code Builder can't touch anything outside the project folder:**
   1. Every file path is checked, so `../`, absolute paths like `/etc/…`, `~`, and shortcuts (symlinks) pointing outside are refused.
@@ -237,6 +240,8 @@ Inside Lemur, problems appear in red boxes with an explanation. For anything els
 |---|---|---|
 | Lemur's icon bounces in the Dock, then disappears | Lemur hit a problem while starting. | Open `data/logs/lemur.log` (in Lemur's folder) and read the last lines. Usually it shows a pop-up explaining what's wrong. |
 | "Lemur is already open" | You opened it twice. | Look for its window, or click its Dock icon. |
+| Forgot your password | Lemur stores only a scrambled fingerprint of it, so it can't be recovered. | Quit Lemur. In Terminal, go to Lemur's folder and run `backend/.venv/bin/python backend/reset_password.py`. Open Lemur and create a new password. Your chats and other data stay. |
+| "Too many wrong passwords" | After 5 wrong tries, logins pause for a minute. | Wait 60 seconds and try again. |
 | "Another program is using port 47800" | Something else took the port Lemur uses. | Quit that program, or restart your Mac. |
 | Lemur stopped opening after you moved or renamed Lemur's folder | Lemur.app remembers where the folder was. | Run `./desktop/make_app.sh` again from the folder's new place. |
 | "Lemur needs Node.js…" | Node.js isn't installed (it's needed to build the window's contents). | Install it from **https://nodejs.org** ([Step 1](#step-1-install-nodejs-if-you-dont-have-it)). |
