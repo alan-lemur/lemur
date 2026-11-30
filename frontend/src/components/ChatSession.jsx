@@ -14,7 +14,7 @@
     onActivity            - called after messages change, so the chat list can refresh
 */
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, Square, AlertTriangle, User, Paperclip, PanelRightOpen, FileCheck2, Upload, GraduationCap, Check, BookOpen } from "lucide-react";
+import { ArrowUp, Square, AlertTriangle, User, Paperclip, PanelRightOpen, FileCheck2, Upload, GraduationCap, Check, BookOpen, Zap } from "lucide-react";
 import Markdown from "./Markdown.jsx";
 import ModelPicker from "./ModelPicker.jsx";
 import ContextPanel from "./ContextPanel.jsx";
@@ -207,10 +207,13 @@ export default function ChatSession({ conversationId, onConversationCreated, onA
 
   // ---- Sending messages ------------------------------------------------------
 
-  async function send() {
-    const text = input.trim();
+  // send() sends what's in the input box; send("text") sends that text instead
+  // (used by the "More detail" button under quick answers).
+  async function send(override) {
+    const typed = typeof override !== "string";
+    const text = (typed ? input : override).trim();
     if (!text || streaming) return;
-    setInput("");
+    if (typed) setInput("");
     setError(null);
     setWarnings([]);
 
@@ -332,6 +335,7 @@ export default function ChatSession({ conversationId, onConversationCreated, onA
                 onOpenFile={setPreviewFile}
                 contextFiles={[...files, ...projectFiles]}
                 onReadWhole={readWhole}
+                onMoreDetail={i === messages.length - 1 ? () => send("Please give me more detail on that.") : null}
                 onAutoLineFinished={reloadMessages}
               />
             ))}
@@ -454,7 +458,7 @@ function citedFiles(message, files) {
   return checked.filter((c) => c.page != null || !checked.some((o) => o.file.id === c.file.id && o.page != null));
 }
 
-function MessageRow({ message, prompt, onOpenFile, contextFiles, onReadWhole, onAutoLineFinished }) {
+function MessageRow({ message, prompt, onOpenFile, contextFiles, onReadWhole, onAutoLineFinished, onMoreDetail }) {
   const isUser = message.role === "user";
   const [savedAsExample, setSavedAsExample] = useState(false);
 
@@ -484,6 +488,19 @@ function MessageRow({ message, prompt, onOpenFile, contextFiles, onReadWhole, on
           <Markdown text={message.content} />
         )}
         {!isUser && !message.pending && <ConfidenceBadge confidence={message.meta?.confidence} />}
+        {/* Simple questions get short answers (backend/quick.py). "More detail" asks for the full version. */}
+        {!isUser && !message.pending && message.meta?.quick && (
+          <div className="mt-1.5 flex items-center gap-2 text-[11px] text-zinc-400">
+            <span className="flex items-center gap-1 rounded-md bg-zinc-100 px-1.5 py-0.5 text-zinc-500" title="This looked like a simple question, so the answer was kept short and without code. Turn this off in Settings → Answers.">
+              <Zap size={11} /> Quick answer
+            </span>
+            {onMoreDetail && (
+              <button onClick={onMoreDetail} className="rounded-md px-1.5 py-0.5 text-zinc-500 hover:bg-zinc-200 hover:text-zinc-800">
+                More detail
+              </button>
+            )}
+          </div>
+        )}
         {/* Whole-document questions (backend/auto_line.py) */}
         {message.meta?.auto_line?.status === "running" && <AutoLineCard info={message.meta.auto_line} onFinished={onAutoLineFinished} />}
         {message.meta?.whole_doc_offer && <WholeDocOffer offer={message.meta.whole_doc_offer} onRead={onReadWhole} />}

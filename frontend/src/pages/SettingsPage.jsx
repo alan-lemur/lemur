@@ -64,6 +64,7 @@ export default function SettingsPage() {
           <ModelPicker key={pickerKey} />
         </Card>
         <MemoryCard key={"mem" + pickerKey} />
+        <AnswersCard />
 
         {/* Ollama status */}
         <Card title="Local models (Ollama)" subtitle="Free, private models that run on your Mac.">
@@ -436,6 +437,34 @@ function SafeModeCard() {
 }
 
 // ---- Assembly Line limits -------------------------------------------------------------
+// ---- Answers: quick answers for simple questions (backend/quick.py) ----------------
+function AnswersCard() {
+  const [on, setOn] = useState(null);
+  useEffect(() => {
+    getSettings().then((s) => setOn(s.quick_answers)).catch(() => {});
+  }, []);
+  if (on === null) return null;
+  return (
+    <Card title="Answers" subtitle="How Chat answers.">
+      <label className="flex items-start gap-2 text-sm text-zinc-800">
+        <input
+          type="checkbox"
+          checked={on}
+          onChange={async (e) => setOn((await updateSettings({ quick_answers: e.target.checked })).quick_answers)}
+          className="mt-1 accent-orange-500"
+        />
+        <span>
+          <span className="font-medium">Short answers to simple questions</span>
+          <span className="block text-xs text-zinc-500">
+            Questions like "Is 17 prime?" or "Who wrote Hamlet?" get a direct answer in a sentence or two, with no code. Anything that
+            asks for code, steps, or an explanation gets a full answer as usual. Quick answers have a "More detail" button.
+          </span>
+        </span>
+      </label>
+    </Card>
+  );
+}
+
 // ---- AI memory: the context window (backend/providers/ollama.py) --------------------
 function MemoryCard() {
   const [info, setInfo] = useState(null);

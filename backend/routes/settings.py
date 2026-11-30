@@ -32,6 +32,7 @@ class SettingsUpdate(BaseModel):
     cloud_redaction: bool | None = None    # hide emails/keys/... before sending to Claude
     menu_bar_mode: bool | None = None      # closing the window keeps Lemur running in the menu bar
     context_window: str | None = None      # "8192", "16384" or "max" (providers/ollama.py)
+    quick_answers: bool | None = None      # short, code-free answers to simple questions (quick.py)
     lock_on_close: bool | None = None      # ...and asks for the password when you open it again
 
 
@@ -48,6 +49,7 @@ def current_settings():
         "menu_bar_mode": database.get_setting("menu_bar_mode", "on") != "off",
         "lock_on_close": database.get_setting("lock_on_close", "on") != "off",
         "context_window": _context_info(),
+        "quick_answers": database.get_setting("quick_answers", "on") != "off",
     }
 
 
@@ -93,6 +95,9 @@ def update_settings(body: SettingsUpdate):
             raise HTTPException(400, "Choose 8192, 16384 or max.")
         database.set_setting("context_window", body.context_window)
         activity.log("data", "AI memory (context window) changed", body.context_window)
+    if body.quick_answers is not None:
+        database.set_setting("quick_answers", "on" if body.quick_answers else "off")
+        activity.log("data", "Quick answers for simple questions turned " + ("ON" if body.quick_answers else "OFF"))
     if body.menu_bar_mode is not None:
         database.set_setting("menu_bar_mode", "on" if body.menu_bar_mode else "off")
         activity.log("data", "Keep running in the menu bar turned " + ("ON" if body.menu_bar_mode else "OFF"))

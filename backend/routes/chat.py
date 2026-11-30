@@ -32,6 +32,7 @@ import untrusted
 import file_store
 import grounding
 import providers
+import quick
 
 router = APIRouter(prefix="/api/conversations", tags=["chat"])
 
@@ -228,6 +229,16 @@ async def chat_turn(conv_id: str, text: str):
             return
         offer = {**plan, "question": text}
 
+    # 3d. A SIMPLE question ("is 17 prime?")? Then a short answer without code (quick.py).
+    #     Not inside Assembly Line boxes, and not when you turned it off in Settings.
+    quick_mode = (
+        conv.get("kind") == "chat" and not offer
+        and database.get_setting("quick_answers", "on") != "off" and quick.is_simple(text)
+    )
+    if quick_mode:
+        system += quick.INSTRUCTION
+        provider.max_reply_tokens = 300  # a safety cap: a quick answer never needs more
+
     reply = ""
     saved = False
     try:
@@ -257,6 +268,8 @@ async def chat_turn(conv_id: str, text: str):
             conf = confidence.score(reply, getattr(provider, "token_logprobs", None), excerpts)
             if conf:
                 meta = {**(meta or {}), "confidence": conf}
+            if quick_mode:  # shows the "Quick answer" tag with a "More detail" button
+                meta = {**(meta or {}), "quick": True}
             if offer:  # "Read the whole document (about 25 min)" button under this answer
                 meta = {**(meta or {}), "whole_doc_offer": offer}
             msg = database.add_message(conv_id, "assistant", reply, provider=provider.name, model=model, meta=meta)

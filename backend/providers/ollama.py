@@ -80,8 +80,10 @@ class OllamaProvider(Provider):
         # Ollama accepts the system prompt as just another message at the start.
         full = ([{"role": "system", "content": system}] if system else []) + messages
         # logprobs: Ollama also reports how sure the model was of each word (confidence.py).
-        body = {"model": model, "messages": full, "stream": True, "logprobs": True, "top_logprobs": 1,
-                "options": {"num_ctx": self.num_ctx}}
+        options = {"num_ctx": self.num_ctx}
+        if getattr(self, "max_reply_tokens", None):
+            options["num_predict"] = self.max_reply_tokens  # quick answers (quick.py) are kept short
+        body = {"model": model, "messages": full, "stream": True, "logprobs": True, "top_logprobs": 1, "options": options}
         # [(word piece, log probability of the model's TOP choice at that point)] for this reply.
         # The top choice says how sure the model was, whatever word the random sampling then picked.
         self.token_logprobs = []

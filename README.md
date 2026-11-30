@@ -175,6 +175,10 @@ Everything on Home is counted from Lemur's own data on your Mac. No AI is used, 
     - Jobs Lemur estimates at 5 minutes or less start by themselves, with a progress card in the chat (**Stop**, **Open in Assembly Line**), and the answer appears in the chat when they finish.
     - Longer jobs are offered under a normal answer: **Read the whole document** (with the number of readers and a time estimate).
     - The canvas stays in Assembly Line, where you can watch it, see every box's notes, or run it again.
+- **Quick answers.** Simple questions ("Is 17 prime?", "Who wrote Hamlet?", "thanks!") get a direct answer in a sentence or two, with no code, headings or lists. They're also much faster, about half a second instead of several.
+  - Anything that asks for code, steps, an explanation, a comparison, or a summary gets a full answer as usual.
+  - Quick answers have a ⚡ **Quick answer** tag and a **More detail** button for when you want the long version.
+  - Turn it off in **Settings → Answers**.
 - **Confidence score.** Longer answers get a **Confidence %** pill: green (80%+), amber (60–79%), or red ("double-check this"). Click it to see what it's made of:
   - **Certainty:** how sure the model was of the words it wrote. Ollama reports this for every word, and made-up facts come with more hesitation.
   - **Support:** when your documents were used, how much of the answer matches them.
