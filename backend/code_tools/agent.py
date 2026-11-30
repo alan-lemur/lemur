@@ -25,6 +25,7 @@ import database
 import untrusted
 import providers
 
+from . import checks
 from . import project as proj
 from .risk import assess
 from .sandbox import SafetyError
@@ -279,6 +280,30 @@ def with_extras(a: dict) -> dict:
     return a
 
 
+CHECK_PREFIX = "Automatic syntax check"
+
+
+def _syntax_check(conv_id: str, root: Path) -> dict | None:
+    """Check files the AI wrote (and you approved) since your last message.
+    Returns None if nothing to check, else {"results", "retry", "message"}."""
+    msgs = database.list_messages(conv_id)
+    last_user = next((m for m in reversed(msgs) if m["role"] == "user"), None)
+    since = last_user["created_at"] if last_user else 0
+    changed = []
+    for a in database.list_actions(conv_id):
+        if a["type"] == "write_file" and a["status"] == "approved" and a["created_at"] >= since and a["path"] not in changed:
+            changed.append(a["path"])
+    results = checks.check_files(root, changed)
+    if not results:
+        return None
+    bad = [r for r in results if not r["ok"]]
+    already_asked = any(m["role"] == "tool" and m["content"].startswith(CHECK_PREFIX) and m["created_at"] >= since for m in msgs)
+    message = CHECK_PREFIX + " found problems in files you wrote:\n\n" + "\n\n".join(
+        f"{r['path']} ({r['language']}):\n{r['error']}" for r in bad
+    ) + "\n\nFix them with write_file (the WHOLE file), or explain why they're fine."
+    return {"results": results, "retry": bool(bad) and not already_asked, "message": message}
+
+
 async def run_turns(project: dict, root: Path, open_file: str | None, conv_id: str):
     """Let the AI work until it needs your approval, finishes, or hits MAX_AUTO_STEPS.
 
@@ -326,6 +351,15 @@ async def run_turns(project: dict, root: Path, open_file: str | None, conv_id: s
             yield _event(type="awaiting_approval")
             return
         if not actions:
+            # The AI says it's finished. First, syntax-check the files it changed this round.
+            problem = _syntax_check(conv_id, root)
+            if problem:
+                yield _event(type="check", results=problem["results"])
+            if problem and problem["retry"]:
+                # Tell the AI what's broken and let it continue (its fix still needs approval).
+                tool_msg = database.add_message(conv_id, "tool", problem["message"])
+                yield _event(type="tool_message", message=tool_msg)
+                continue
             yield _event(type="done")  # no actions = the AI is finished
             return
 

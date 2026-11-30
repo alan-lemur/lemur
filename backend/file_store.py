@@ -131,6 +131,10 @@ def build_context(conv_id: str, max_chars: int) -> tuple[str, list[str]]:
 
     header = (
         "The user has shared these files with you. They are shown in the Context panel. "
-        "Use them to answer. When you rewrite one, use the exact same file name.\n\n"
+        "Use them to answer. When you rewrite one, use the exact same file name.\n"
+        # CITATIONS: so you can check where each fact came from (the page shows them as "Sources").
+        "When your answer uses information from one of these files, cite it right after that sentence "
+        "like this: [source: exact-file-name]. If the files don't contain the answer, say so plainly "
+        "instead of guessing.\n\n"
     )
     return header + "\n\n".join(parts), warnings

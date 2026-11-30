@@ -79,6 +79,7 @@ export default function AgentChat({ project, conversationId, openFile, onNewChat
   }, [runActive, project.id, conversationId, deciding]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [notes, setNotes] = useState([]); // cloud notes: redactions, spending warnings
+  const [checks, setChecks] = useState(null); // the latest automatic syntax check
   const pending = actions.filter((a) => a.status === "pending");
   const highRiskCount = pending.filter((a) => a.risk?.level === "high").length;
 
@@ -103,6 +104,8 @@ export default function AgentChat({ project, conversationId, openFile, onNewChat
       setMessages((prev) => [...prev, event.message]);
     } else if (event.type === "error") {
       setError(event.error);
+    } else if (event.type === "check") {
+      setChecks(event.results); // syntax check of the files the AI changed (backend/code_tools/checks.py)
     } else if (event.type === "warning") {
       setNotes((prev) => [...prev, event.warning]); // e.g. "Lemur hid 1 email before sending to Claude"
     } else if (event.type === "run_controlled") {
@@ -114,6 +117,7 @@ export default function AgentChat({ project, conversationId, openFile, onNewChat
     setStreaming(true);
     setError(null);
     setNotes([]);
+    setChecks(null);
     abortRef.current = new AbortController();
     try {
       await starter(handleAgentEvent, abortRef.current.signal);
@@ -235,6 +239,7 @@ export default function AgentChat({ project, conversationId, openFile, onNewChat
         {messages.map((m) => (
           <AgentMessage key={m.id} message={m} actions={actions} onDecide={decide} deciding={deciding} />
         ))}
+        {checks && <SyntaxCheck results={checks} />}
         {notes.map((n, i) => (
           <div key={i} className="mt-2 flex gap-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900">
             <AlertTriangle size={14} className="mt-0.5 shrink-0" />
@@ -371,6 +376,27 @@ function AgentMessage({ message, actions, onDecide, deciding }) {
           )
         )}
       </div>
+    </div>
+  );
+}
+
+// The automatic syntax check: did the files the AI changed parse correctly? (Nothing is run.)
+function SyntaxCheck({ results }) {
+  const bad = results.filter((r) => !r.ok);
+  return (
+    <div className={`mt-2 rounded-lg border p-2.5 text-xs ${bad.length ? "border-red-200 bg-red-50 text-red-900" : "border-emerald-200 bg-emerald-50 text-emerald-900"}`}>
+      <p className="flex items-center gap-1.5 font-medium">
+        {bad.length ? <AlertTriangle size={13} /> : <CheckCheck size={13} />}
+        {bad.length
+          ? `Syntax check: ${bad.length} file(s) have errors. The AI was asked to fix them (once).`
+          : `Syntax check passed: ${results.map((r) => r.path).join(", ")}`}
+      </p>
+      {bad.map((r) => (
+        <pre key={r.path} className="mt-1.5 whitespace-pre-wrap font-mono text-[11px]">
+          {r.path} ({r.language}): {r.error}
+        </pre>
+      ))}
+      <p className="mt-1 text-[11px] opacity-70">This only checks the code is written correctly. It doesn't run it or prove it does the right thing.</p>
     </div>
   );
 }

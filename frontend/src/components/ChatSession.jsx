@@ -12,7 +12,7 @@
     onActivity            - called after messages change, so the chat list can refresh
 */
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, Square, AlertTriangle, User, Paperclip, PanelRightOpen, FileCheck2, Upload, GraduationCap, Check } from "lucide-react";
+import { ArrowUp, Square, AlertTriangle, User, Paperclip, PanelRightOpen, FileCheck2, Upload, GraduationCap, Check, BookOpen } from "lucide-react";
 import Markdown from "./Markdown.jsx";
 import ModelPicker from "./ModelPicker.jsx";
 import ContextPanel from "./ContextPanel.jsx";
@@ -274,6 +274,7 @@ export default function ChatSession({ conversationId, onConversationCreated, onA
                 // The question this reply answered (used by "Save as training example")
                 prompt={m.role === "assistant" ? messages[i - 1]?.content : null}
                 onOpenFile={setPreviewFile}
+                contextFiles={files}
               />
             ))}
             {warnings.map((w) => (
@@ -356,7 +357,19 @@ export default function ChatSession({ conversationId, onConversationCreated, onA
   );
 }
 
-function MessageRow({ message, prompt, onOpenFile }) {
+// Which Context files an AI reply used: the ones it cited as [source: name]
+// (several can be listed: [source: a.txt, b.pdf]). Shown as "Sources" chips you can click to open.
+function citedFiles(message, files) {
+  const text = message.content;
+  if (!text || !files?.length) return [];
+  const cited = new Set();
+  for (const m of text.matchAll(/\[source:\s*([^\]]+)\]/gi)) {
+    m[1].split(",").forEach((n) => cited.add(n.trim().toLowerCase()));
+  }
+  return files.filter((f) => cited.has(f.name.toLowerCase()));
+}
+
+function MessageRow({ message, prompt, onOpenFile, contextFiles }) {
   const isUser = message.role === "user";
   const [savedAsExample, setSavedAsExample] = useState(false);
 
@@ -398,6 +411,22 @@ function MessageRow({ message, prompt, onOpenFile }) {
             {savedAsExample ? <Check size={12} /> : <GraduationCap size={12} />}
             {savedAsExample ? "Saved as a training example" : "Save as training example"}
           </button>
+        )}
+        {/* Sources: the Context files this answer says it used */}
+        {!isUser && !message.pending && citedFiles(message, contextFiles).length > 0 && (
+          <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-500">
+            <span className="font-semibold uppercase tracking-wide">Sources</span>
+            {citedFiles(message, contextFiles).map((f) => (
+              <button
+                key={f.id}
+                onClick={() => onOpenFile(f)}
+                title="Open this file to check the answer"
+                className="flex items-center gap-1 rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-sky-800 hover:bg-sky-100"
+              >
+                <BookOpen size={11} /> {f.name}
+              </button>
+            ))}
+          </div>
         )}
         {/* Little chips for files this reply saved (click to preview) */}
         {message.files?.length > 0 && (
