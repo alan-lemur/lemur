@@ -195,6 +195,8 @@ Everything saves automatically. The menu at the top-left renames, switches, crea
 
 ## 5. How you stay in control (safety)
 
+The short version is below. **[SECURITY.md](SECURITY.md)** explains every safety feature in plain English, including its limits.
+
 - **A password and a locked front door.** Lemur only accepts connections from this Mac (127.0.0.1), refuses requests sent by other websites you visit, and needs your password before anything works. Network access for other devices is off unless you turn it on in **Settings → Security**, and doing that shows a warning first.
 - **Local by default.** The AI runs on your Mac, and your chats and files stay in `data/`. Only Claude models (if you add a key) send messages out.
 - **The Code Builder can't touch anything outside the project folder:**
