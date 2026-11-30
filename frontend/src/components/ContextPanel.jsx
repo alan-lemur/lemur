@@ -39,7 +39,9 @@ export default function ContextPanel({
   // A rough estimate of how much the AI has to read: ~4 characters per "token".
   const allFiles = [...files, ...projectFiles];
   const inContext = allFiles.filter((f) => f.in_context);
-  const approxTokens = Math.round(inContext.reduce((sum, f) => sum + f.size, 0) / 4);
+  // (Big indexed documents are searched, not sent whole, so they count as their search budget at most.)
+  const sentSize = (f) => (f.index?.status === "ready" ? Math.min(f.index.chars || 0, 20000) : f.mime === "application/pdf" ? 0 : f.size);
+  const approxTokens = Math.round(inContext.reduce((sum, f) => sum + sentSize(f), 0) / 4);
   const tooBig = approxTokens > 10000; // the local model's file budget (see backend/providers/ollama.py)
 
   return (
@@ -107,6 +109,7 @@ export default function ContextPanel({
             <span>
               About {approxTokens.toLocaleString()} tokens of files in use.
               {tooBig && " That's more than the local model can read at once, so long files will be cut short."}
+              {inContext.some((f) => f.index?.status === "ready") && " Big documents are searched: each message reads only the most relevant passages."}
             </span>
           </div>
         )}
@@ -126,6 +129,7 @@ export default function ContextPanel({
         >
           <Upload size={14} /> Add files
         </button>
+        <p className="text-center text-[10px] text-zinc-400">PDFs up to 250 MB, other files up to 20 MB</p>
       </div>
     </aside>
   );
@@ -150,6 +154,7 @@ function FileRow({ f, highlightIds, onToggle, onDelete, onPreview, deleteTitle =
           <span className={`rounded px-1.5 ${SOURCE_STYLES[f.source] || ""}`}>{f.source}</span>
           <span>{formatSize(f.size)}</span>
         </div>
+        <IndexStatus index={f.index} />
       </button>
       <button
         onClick={() => onToggle(f)}
@@ -165,6 +170,42 @@ function FileRow({ f, highlightIds, onToggle, onDelete, onPreview, deleteTitle =
       >
         <Trash2 size={14} />
       </button>
+    </div>
+  );
+}
+
+// Big documents are read and indexed in the background (backend/doc_index.py).
+// This line shows how far along that is, or that the document is ready to search.
+function IndexStatus({ index }) {
+  if (!index) return null;
+  if (["queued", "reading", "understanding"].includes(index.status)) {
+    const label = index.status === "queued" ? "Waiting to read…" : index.status === "reading" ? "Reading pages…" : "Understanding…";
+    return (
+      <div className="mt-1">
+        <div className="flex justify-between text-[10px] text-orange-700">
+          <span>{label}</span>
+          <span>{Math.round(index.progress * 100)}%</span>
+        </div>
+        <div className="mt-0.5 h-1 overflow-hidden rounded bg-zinc-200">
+          <div className="h-full rounded bg-orange-500 transition-all" style={{ width: `${Math.max(3, index.progress * 100)}%` }} />
+        </div>
+      </div>
+    );
+  }
+  if (index.status === "ready")
+    return (
+      <div
+        className="mt-0.5 text-[10px] text-emerald-700"
+        title={`Split into ${index.chunks} passages. For each message, the AI reads the most relevant ones (${
+          index.semantic ? "searched by meaning and keywords" : "searched by keywords"
+        }).`}
+      >
+        {index.pages ? `${index.pages} pages · ` : ""}searchable{index.semantic ? "" : " (keywords)"}
+      </div>
+    );
+  return (
+    <div className="mt-0.5 text-[10px] leading-snug text-amber-700" title={index.error || ""}>
+      {index.status === "scanned" ? "No text found: probably a scanned PDF" : "Couldn't read this document"}
     </div>
   );
 }

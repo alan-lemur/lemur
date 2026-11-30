@@ -23,6 +23,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 import database
+import doc_index
 import encryption
 import net_proxy
 import privacy
@@ -32,6 +33,7 @@ from routes import auth, backup, canvas, chat, chat_org, code, files, home, safe
 
 # Make sure the database tables exist before anything else happens.
 database.init_db()
+doc_index.ensure_tables()  # search index for big documents (v0.4)
 database.mark_interrupted_versions()  # clean up after a training run that was cut off
 secrets_store.migrate_from_database()  # move an old Claude key out of the database, into the Keychain
 if not encryption.needs_recovery_key():
@@ -71,6 +73,7 @@ async def start_background_jobs():
     # different thread) can safely ask it to do things, like an Emergency Stop.
     app.state.loop = asyncio.get_running_loop()
     asyncio.create_task(privacy.auto_delete_loop())  # delete old chats, if you turned that on
+    asyncio.create_task(doc_index.worker())  # reads and indexes big documents in the background
     await net_proxy.start()  # the network allowlist gatekeeper for Code Builder commands
 
 

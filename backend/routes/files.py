@@ -20,6 +20,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel
 
 import database
+import doc_index
 import file_store
 
 router = APIRouter(prefix="/api", tags=["files"])
@@ -38,7 +39,7 @@ def _get_or_404(file_id):
 
 @router.get("/conversations/{conv_id}/files")
 def list_files(conv_id: str):
-    return database.list_files(conv_id)
+    return doc_index.attach(database.list_files(conv_id))  # with each document's reading progress
 
 
 @router.post("/conversations/{conv_id}/files")
@@ -49,8 +50,9 @@ async def upload(conv_id: str, files: list[UploadFile] = File(...)):
     saved = []
     for upload in files:
         data = await upload.read()
-        if len(data) > file_store.MAX_UPLOAD_BYTES:
-            raise HTTPException(413, f"'{upload.filename}' is bigger than 20 MB.")
+        too_big = file_store.check_size(upload.filename or "upload", len(data))
+        if too_big:
+            raise HTTPException(413, too_big)
         saved.append(file_store.add_file(conv_id, upload.filename or "upload", data, "uploaded"))
     return saved
 

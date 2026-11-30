@@ -156,6 +156,9 @@ def init_db():
         if "provider" not in msg_columns:
             conn.execute("ALTER TABLE messages ADD COLUMN provider TEXT")
             conn.execute("ALTER TABLE messages ADD COLUMN model TEXT")
+        # v0.4: extra facts about an AI reply (its sources, confidence), as encrypted JSON.
+        if "meta" not in msg_columns:
+            conn.execute("ALTER TABLE messages ADD COLUMN meta TEXT")
 
         # Phase 6: your training examples, and each fine-tuned model version (v1, v2, ...).
         conn.executescript(
@@ -411,10 +414,19 @@ def list_messages(conv_id):
             "SELECT * FROM messages WHERE conversation_id = ? ORDER BY created_at ASC",
             (conv_id,),
         ).fetchall()
-    return [dict(r) for r in rows]
+    return [_message_row(r) for r in rows]
 
 
-def add_message(conv_id, role, content, provider=None, model=None):
+def _message_row(row):
+    d = dict(row)
+    try:
+        d["meta"] = json.loads(d["meta"]) if d.get("meta") else None
+    except (ValueError, TypeError):
+        d["meta"] = None
+    return d
+
+
+def add_message(conv_id, role, content, provider=None, model=None, meta=None):
     """Save one message and return it. provider/model say where it was sent ("ollama" = LOCAL,
     "anthropic" = CLOUD), for the badge on each message."""
     msg = {
@@ -425,11 +437,13 @@ def add_message(conv_id, role, content, provider=None, model=None):
         "created_at": time.time(),
         "provider": provider,
         "model": model,
+        "meta": meta,  # e.g. {"sources": [...]} for AI replies that used documents
     }
     with get_connection() as conn:
         conn.execute(
-            "INSERT INTO messages (id, conversation_id, role, content, created_at, provider, model) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (msg["id"], conv_id, role, encryption.enc(content), msg["created_at"], provider, model),
+            "INSERT INTO messages (id, conversation_id, role, content, created_at, provider, model, meta) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (msg["id"], conv_id, role, encryption.enc(content), msg["created_at"], provider, model,
+             encryption.enc(json.dumps(meta)) if meta else None),
         )
     touch_conversation(conv_id)
     return msg

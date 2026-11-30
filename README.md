@@ -163,6 +163,11 @@ Everything on Home is counted from Lemur's own data on your Mac. No AI is used, 
   - Deleting a project or folder never deletes chats: they move up a level. Pinned chats are never auto-deleted.
 - **Context panel** (right side, toggle with ⇥):
   - **Add files**: use the 📎 paperclip, the **Add files** button, or drag files onto the chat. Text, code, Markdown, PDFs and images all work.
+  - **Big PDFs (up to 250 MB).** After you add one, Lemur reads it in the background (a progress bar shows under the file), then marks it **searchable**. For every message, the AI reads only the passages most relevant to your question, found by meaning and by keywords, so even a 2,000-page PDF works. A note above the reply says how many passages it read.
+    - Answers show **Sources** chips with page numbers (like `book.pdf · p. 807`). Click one to open the PDF at that page. Lemur finds those pages itself by matching the answer to the passages, so they appear even when the AI forgets to cite.
+    - Meaning search uses a small local model, `nomic-embed-text` (install it with `ollama pull nomic-embed-text`). Without it, Lemur searches by keywords only.
+    - Scanned PDFs (pictures of pages, with no text inside) can't be read; the file is marked so.
+    - Other files can be up to 20 MB.
   - **Files the AI writes**: when the AI writes a complete file in a labeled code block (for example ```` ```python hello.py ````), it's saved here automatically.
   - Click a file to **preview** it. The 👁 eye switches whether the AI can see it, and 🗑 removes it.
   - The panel estimates how many **tokens** your files use. If it's more than the model can read, long files get cut short and you'll see a warning.

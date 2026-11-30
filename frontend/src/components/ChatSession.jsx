@@ -86,6 +86,14 @@ export default function ChatSession({ conversationId, onConversationCreated, onA
     if (project?.id) listProjectFiles(project.id).then(setProjectFiles).catch(() => {});
   }, [project?.id]);
 
+  // While a big document is being read, check its progress every 2 seconds.
+  const reading = [...files, ...projectFiles].some((f) => ["queued", "reading", "understanding"].includes(f.index?.status));
+  useEffect(() => {
+    if (!reading) return;
+    const t = setInterval(() => refreshFiles().catch(() => {}), 2000);
+    return () => clearInterval(t);
+  }, [reading, conversationId, project?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Keep the newest message in view.
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
@@ -389,16 +397,34 @@ export default function ChatSession({ conversationId, onConversationCreated, onA
   );
 }
 
-// Which Context files an AI reply used: the ones it cited as [source: name]
-// (several can be listed: [source: a.txt, b.pdf]). Shown as "Sources" chips you can click to open.
+// Which Context files an AI reply used, shown as "Sources" chips you can click to open:
+//  - the ones it cited as [source: name] or [source: name, p. 12] (several can be listed), and
+//  - the document pages Lemur itself matched to the answer (message.meta.sources, see
+//    backend/grounding.py), so sources still show up when the AI forgets to cite.
+// Each chip is { file, page }. Clicking opens the file (at that page, for PDFs).
 function citedFiles(message, files) {
   const text = message.content;
   if (!text || !files?.length) return [];
-  const cited = new Set();
+  const byName = (n) => files.find((f) => f.name.toLowerCase() === n.trim().toLowerCase());
+  const chips = [];
+  const add = (file, page) => {
+    if (file && !chips.some((c) => c.file.id === file.id && c.page === page)) chips.push({ file, page });
+  };
   for (const m of text.matchAll(/\[source:\s*([^\]]+)\]/gi)) {
-    m[1].split(",").forEach((n) => cited.add(n.trim().toLowerCase()));
+    // "a.pdf, p. 12, b.txt" -> a.pdf at page 12, and b.txt
+    const parts = m[1].split(",").map((x) => x.trim());
+    parts.forEach((part, i) => {
+      const page = /^p(?:age|\.)?\s*(\d+)$/i.exec(part);
+      if (page) return;
+      const next = /^p(?:age|\.)?\s*(\d+)$/i.exec(parts[i + 1] || "");
+      add(byName(part), next ? Number(next[1]) : null);
+    });
   }
-  return files.filter((f) => cited.has(f.name.toLowerCase()));
+  for (const src of message.meta?.sources || []) {
+    add(files.find((f) => f.id === src.file_id), src.page ?? null);
+  }
+  // If a file has a page-specific chip, drop its page-less one.
+  return chips.filter((c) => c.page != null || !chips.some((o) => o.file.id === c.file.id && o.page != null));
 }
 
 function MessageRow({ message, prompt, onOpenFile, contextFiles }) {
@@ -448,14 +474,15 @@ function MessageRow({ message, prompt, onOpenFile, contextFiles }) {
         {!isUser && !message.pending && citedFiles(message, contextFiles).length > 0 && (
           <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-500">
             <span className="font-semibold uppercase tracking-wide">Sources</span>
-            {citedFiles(message, contextFiles).map((f) => (
+            {citedFiles(message, contextFiles).map(({ file, page }) => (
               <button
-                key={f.id}
-                onClick={() => onOpenFile(f)}
-                title="Open this file to check the answer"
+                key={file.id + ":" + page}
+                onClick={() => onOpenFile(page ? { ...file, page } : file)}
+                title={page ? `Open ${file.name} at page ${page} to check the answer` : "Open this file to check the answer"}
                 className="flex items-center gap-1 rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-sky-800 hover:bg-sky-100"
               >
-                <BookOpen size={11} /> {f.name}
+                <BookOpen size={11} /> {file.name}
+                {page ? ` · p. ${page}` : ""}
               </button>
             ))}
           </div>

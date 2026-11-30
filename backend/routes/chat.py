@@ -27,6 +27,7 @@ import activity
 import database
 import untrusted
 import file_store
+import grounding
 import providers
 
 router = APIRouter(prefix="/api/conversations", tags=["chat"])
@@ -170,7 +171,7 @@ async def chat_turn(conv_id: str, text: str):
 
     # 3b. Add every file that's switched on in the Context panel to the instructions.
     #     The model can only read so much at once, so big files get cut short.
-    context_text, context_warnings = file_store.build_context(conv_id, provider.context_chars)
+    context_text, context_warnings, excerpts = await file_store.build_context(conv_id, provider.context_chars, text)
     system = SYSTEM_PROMPT + ("\n\n" + context_text if context_text else "")
 
     reply = ""
@@ -192,7 +193,12 @@ async def chat_turn(conv_id: str, text: str):
 
         # 4. Save whatever the AI said (even a partial reply if it errored midway).
         if reply:
-            msg = database.add_message(conv_id, "assistant", reply, provider=provider.name, model=model)
+            # Which document passages back up this answer (shown as Sources, with pages).
+            meta = None
+            sources = grounding.find_sources(reply, excerpts)
+            if sources:
+                meta = {"sources": sources}
+            msg = database.add_message(conv_id, "assistant", reply, provider=provider.name, model=model, meta=meta)
             saved = True
 
             # 5. If the AI wrote any named files, save them to the Context panel.
