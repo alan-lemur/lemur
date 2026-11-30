@@ -386,6 +386,13 @@ def install_menu_bar():
         # Keep Python references, or the icon disappears when they're garbage-collected.
         STATE["status_item"], STATE["menu_target"] = item, target
 
+        def report():  # a line in the log saying where macOS put the icon (helps when it seems missing)
+            win = item.button().window()
+            spot = f"x={win.frame().origin.x:.0f}" if win else "no window"
+            log(f"Menu-bar icon added ({spot}, visible={bool(item.isVisible())}).")
+
+        AppHelper.callLater(2, report)
+
     AppHelper.callAfter(create_status_item)  # runs on the main thread once the app is up
 
 
