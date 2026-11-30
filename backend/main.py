@@ -22,7 +22,7 @@ from fastapi.staticfiles import StaticFiles
 
 import database
 import security
-from routes import auth, backup, canvas, chat, code, files, settings, train
+from routes import auth, backup, canvas, chat, code, files, safety, settings, train
 
 # Make sure the database tables exist before anything else happens.
 database.init_db()
@@ -38,6 +38,7 @@ app.middleware("http")(security.guard)
 # Plug in each section's endpoints.
 app.include_router(auth.router)
 app.include_router(backup.router)
+app.include_router(safety.router)
 app.include_router(chat.router)
 app.include_router(settings.router)
 app.include_router(files.router)

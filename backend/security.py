@@ -30,6 +30,7 @@ import time
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
+import activity
 import database
 
 COOKIE_NAME = "lemur_session"
@@ -157,6 +158,7 @@ async def guard(request: Request, call_next):
     # The launcher tells us whether the server was actually started on the network.
     serving_network = getattr(request.app.state, "serving_network", False)
     if host not in LOCAL_HOSTS and not serving_network:
+        activity.log("security", "Blocked request: wrong address", f"Host: {host} {request.method} {request.url.path}", "blocked")
         return _refuse(403, "Blocked: this request wasn't addressed to Lemur on this computer.")
 
     # The ORIGIN check. Browsers add an "Origin" header saying which site sent the request.
@@ -166,6 +168,7 @@ async def guard(request: Request, call_next):
     if origin is not None:
         origin_address = origin.split("://", 1)[-1].strip().lower().rstrip("/")
         if origin_address != request.headers.get("host", "").strip().lower():
+            activity.log("security", "Blocked request from another website", f"Origin: {origin} {request.method} {request.url.path}", "blocked")
             return _refuse(403, "Blocked: another website tried to talk to Lemur.")
 
     path = request.url.path

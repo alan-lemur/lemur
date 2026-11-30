@@ -214,6 +214,9 @@ async def _run(job, cmd, cwd: Path):
     """Run one command, streaming its output into the job log. Raises JobError if it fails."""
     env = dict(os.environ)
     env.update({"HF_HOME": str(HF_HOME), "PYTHONUNBUFFERED": "1", "NO_COLOR": "1", "TERM": "dumb", "COLUMNS": "120"})
+    if database.get_setting("safe_mode") == "on":
+        # Safe mode: no internet. Only base models already downloaded can be used.
+        env.update({"HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1"})
     job["log"].append(f"$ {' '.join(cmd)}")
     proc = await asyncio.create_subprocess_exec(
         *cmd, cwd=str(cwd), env=env, stdin=asyncio.subprocess.DEVNULL,
@@ -242,6 +245,8 @@ async def _run(job, cmd, cwd: Path):
 
 # Common problems, spotted in the last lines of the log, explained in plain English.
 HINTS = [
+    (("hf_hub_offline", "offline mode", "localentrynotfounderror", "outgoing traffic has been disabled"),
+     "Safe mode is on, so Lemur can't download this base model. Turn Safe mode off once to download it, or pick a base model you've used before."),
     (("malloc", "out of memory", "outofmemory", "insufficient memory", "metal::"),
      "Your Mac ran out of memory. Try a smaller base model, the Quick length, or quit other apps (especially browsers) and try again."),
     (("connectionerror", "max retries", "name resolution", "failed to resolve", "couldn't connect", "timed out"),

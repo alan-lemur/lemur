@@ -11,6 +11,7 @@ and save an optional Claude API key.
 from fastapi import APIRouter
 from pydantic import BaseModel
 
+import activity
 import database
 import providers
 
@@ -40,6 +41,10 @@ def get_settings():
 
 @router.put("/settings")
 def update_settings(body: SettingsUpdate):
+    if body.active_provider is not None or body.active_model is not None:
+        activity.log("data", "Active model changed", f"{body.active_provider or ''} {body.active_model or ''}".strip())
+    if body.anthropic_api_key is not None:
+        activity.log("security", "Claude API key " + ("saved" if body.anthropic_api_key.strip() else "removed"))
     if body.active_provider is not None:
         database.set_setting("active_provider", body.active_provider)
     if body.active_model is not None:

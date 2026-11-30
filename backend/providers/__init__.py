@@ -16,8 +16,25 @@ DEFAULT_PROVIDER = "ollama"
 DEFAULT_MODEL = "qwen2.5-coder:7b"
 
 
+class _BlockedCloud(Provider):
+    """Stands in for Claude while Safe mode is on: refuses politely instead of going online."""
+    name = "anthropic"
+    blocked = True  # the Activity log uses this to say "blocked" instead of "sent"
+    context_chars = 400_000
+    MESSAGE = "Safe mode is on, so cloud models (Claude) are turned off. Pick a local model, or turn Safe mode off in Settings."
+
+    async def list_models(self):
+        raise ProviderError(self.MESSAGE)
+
+    async def stream_chat(self, model, messages, system=None):
+        raise ProviderError(self.MESSAGE)
+        yield  # (makes this an async generator, like the real providers)
+
+
 def get_provider(name: str) -> Provider:
     """Build the provider object for a name like 'ollama' or 'anthropic'."""
+    if name == "anthropic" and database.get_setting("safe_mode") == "on":
+        return _BlockedCloud()
     if name == "anthropic":
         return AnthropicProvider(database.get_setting("anthropic_api_key"))
     return OllamaProvider()

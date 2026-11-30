@@ -23,6 +23,7 @@ from pydantic import BaseModel
 
 import ai_files
 import chain
+import activity
 import database
 import untrusted
 import file_store
@@ -132,6 +133,10 @@ async def chat_turn(conv_id: str, text: str):
     #    so every turn we resend the whole conversation).
     history = [{"role": m["role"], "content": m["content"]} for m in database.list_messages(conv_id)]
     provider, model = providers.get_active()
+    if getattr(provider, "blocked", False):
+        activity.log("safety", "Cloud message blocked by Safe mode", f"{model} · chat {conv_id}", "blocked")
+    else:
+        activity.log("chat", "Message sent to model", f"{'CLOUD' if provider.name == 'anthropic' else 'LOCAL'} · {model} · chat {conv_id}")
 
     # 3b. Add every file that's switched on in the Context panel to the instructions.
     #     The model can only read so much at once, so big files get cut short.

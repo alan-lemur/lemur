@@ -20,6 +20,7 @@ import json
 import re
 from pathlib import Path
 
+import activity
 import database
 import untrusted
 import providers
@@ -287,6 +288,8 @@ async def run_turns(project: dict, root: Path, open_file: str | None, conv_id: s
       assistant_start, delta, assistant_done, tool_message, awaiting_approval, done, error
     """
     provider, model = providers.get_active()
+    if not getattr(provider, "blocked", False):
+        activity.log("code", "Code AI working", f"{'CLOUD' if provider.name == 'anthropic' else 'LOCAL'} · {model} · project {project['name']}")
 
     for _step in range(MAX_AUTO_STEPS):
         system = build_system_prompt(project, root, open_file)
@@ -309,6 +312,9 @@ async def run_turns(project: dict, root: Path, open_file: str | None, conv_id: s
 
         msg = database.add_message(conv_id, "assistant", reply)
         actions = create_actions(conv_id, msg["id"], root, parse_actions(reply))
+        for a in actions:  # log what the AI asked to do (reads included)
+            what = a.get("command") or a.get("path") or ""
+            activity.log("code", f"AI requested {a['type']}", f"{project['name']}: {what}", a["risk"]["level"] if a.get("risk") else a["status"])
         yield _event(type="assistant_done", message=msg, actions=actions)
 
         if any(a["status"] == "pending" for a in actions):

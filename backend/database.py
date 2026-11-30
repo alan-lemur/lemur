@@ -45,6 +45,17 @@ def init_db():
     with get_connection() as conn:
         conn.executescript(
             """
+            -- The Activity log (activity.py): one row per thing that happened.
+            CREATE TABLE IF NOT EXISTS activity (
+                id        INTEGER PRIMARY KEY AUTOINCREMENT,
+                ts        REAL NOT NULL,
+                category  TEXT NOT NULL,
+                action    TEXT NOT NULL,
+                detail    TEXT,
+                status    TEXT
+            );
+            CREATE INDEX IF NOT EXISTS activity_ts ON activity (ts);
+
             CREATE TABLE IF NOT EXISTS conversations (
                 id          TEXT PRIMARY KEY,
                 title       TEXT NOT NULL,

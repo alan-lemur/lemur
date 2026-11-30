@@ -34,7 +34,9 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 import chain
+import activity
 import database
+import safety
 from code_tools import agent
 from code_tools import project as proj
 from code_tools import sandbox, snapshots
@@ -254,7 +256,14 @@ async def decide(action_id: str, body: Decision):
 
     # The blocklist: high-risk actions are never approved by a plain click (or "Approve all").
     risk = assess(a)
+    what = a["command"] or a["path"]
+    if body.approve and a["type"] == "run_command":
+        try:
+            safety.require_not_safe("commands are turned off")
+        except safety.SafeModeError as e:
+            raise HTTPException(403, str(e))
     if body.approve and risk["level"] == "high" and not body.confirm_high_risk:
+        activity.log("safety", "Blocked unconfirmed high-risk approval", f"{project['name']}: {what}", "blocked")
         raise HTTPException(
             409, "This is a high-risk action (" + ", ".join(risk["reasons"]) + "). Tick \"I understand\" on its card to approve it."
         )
@@ -268,6 +277,9 @@ async def decide(action_id: str, body: Decision):
             snapshots.take(project["id"], root, label[:200])
         except Exception as e:  # e.g. git missing: still let you decide, but say so
             snapshot_note = f"Couldn't take an undo snapshot ({e}). This change can't be undone with the Undo button."
+
+    activity.log("code", "Approved" if body.approve else "Rejected", f"{project['name']}: {a['type']} {what}",
+                 f"{risk['level']} risk" + (", confirmed" if body.confirm_high_risk else ""))
 
     async def stream():
         if snapshot_note:
@@ -300,6 +312,7 @@ async def decide(action_id: str, body: Decision):
             database.update_action(
                 a["id"], status="approved", output=output, exit_code=result["exit_code"],
             )
+            activity.log("code", "AI command finished", f"{project['name']}: {a['command']}", f"exit {result['exit_code']}")
             yield _event(type="command_end", exit_code=result["exit_code"])
         yield _event(type="action", action=agent.with_extras(database.get_action(a["id"])))
 
@@ -323,6 +336,7 @@ def undo(project_id: str):
         result = snapshots.undo_last(p["id"], root)
     except snapshots.SnapshotError as e:
         raise HTTPException(400, str(e))
+    activity.log("code", "Undo last AI change", f"{p['name']}: {result['label']} (restored {len(result['restored'])}, trashed {len(result['trashed'])})")
     return {**result, "next": snapshots.last_undoable(p["id"])}
 
 
@@ -330,7 +344,12 @@ def undo(project_id: str):
 @router.post("/projects/{project_id}/terminal")
 async def terminal(project_id: str, body: TerminalCommand):
     p, root = _project_and_root(project_id)
+    try:
+        safety.require_not_safe("the terminal is turned off")
+    except safety.SafeModeError as e:
+        raise HTTPException(403, str(e))
     risk = assess_command(body.command)
+    activity.log("code", "Your terminal command", f"{p['name']}: {body.command}", f"{risk['level']} risk" + (", confirmed" if body.confirm_high_risk else ""))
     if risk["level"] == "high" and not body.confirm_high_risk:
         # 409 = "conflict": the page asks you to confirm, then sends it again.
         raise HTTPException(409, {"needs_confirmation": True, "reasons": risk["reasons"], "summary": risk["summary"]})

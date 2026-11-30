@@ -83,6 +83,16 @@ export const createBackup = () => request("POST", "/api/backups");
 export const restoreBackup = (name) => request("POST", "/api/backups/restore", { name });
 export const revealBackups = () => request("POST", "/api/backups/reveal");
 
+// ---- Activity log & Safe mode (backend/activity.py, backend/safety.py) ------
+export function listActivity({ q = "", category = "", beforeId } = {}) {
+  const params = new URLSearchParams({ q, category, limit: "200" });
+  if (beforeId) params.set("before_id", beforeId);
+  return request("GET", `/api/activity?${params}`);
+}
+export const activityExportUrl = (q = "", category = "") => `/api/activity/export?${new URLSearchParams({ q, category })}`;
+export const getSafeMode = () => request("GET", "/api/safe-mode");
+export const setSafeMode = (on, password = "") => request("POST", "/api/safe-mode", { on, password });
+
 // ---- Settings & models ---------------------------------------------------
 export const getSettings = () => request("GET", "/api/settings");
 export const updateSettings = (changes) => request("PUT", "/api/settings", changes);
@@ -103,13 +113,30 @@ export function streamMessage(conversationId, content, onEvent, signal) {
   return streamNdjson(`/api/conversations/${conversationId}/messages`, { content }, onEvent, signal);
 }
 
+// EMERGENCY STOP: every streaming request (AI replies, commands) also listens to this
+// "abort signal". emergencyStop() fires it, which cancels them all at once, then
+// tells the backend to stop commands, Assembly Line runs, and training.
+let emergencyController = new AbortController();
+
+export async function emergencyStop() {
+  try {
+    // Backend first (so it can count what it stopped), then cancel the page's own requests.
+    return await request("POST", "/api/emergency-stop");
+  } finally {
+    emergencyController.abort();
+    emergencyController = new AbortController(); // fresh one for whatever you do next
+  }
+}
+
 // The general version: POST some JSON, then call onEvent() for each line that streams back.
 export async function streamNdjson(url, body, onEvent, signal) {
+  const emergency = emergencyController.signal;
   const res = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body ?? {}),
-    signal,
+    // Stop if EITHER the component's own Stop button OR Emergency Stop fires.
+    signal: signal ? AbortSignal.any([signal, emergency]) : emergency,
   });
   noticeLoggedOut(res);
   if (!res.ok) {

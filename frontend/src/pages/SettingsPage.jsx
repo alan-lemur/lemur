@@ -6,13 +6,14 @@
     - paste in an optional Claude API key to use cloud models
     - log out, change your password, and turn network access on/off (Security card)
     - back up and restore your chats, canvases, settings, and model versions
+    - turn Safe mode on/off (no commands, no internet, no plugins)
 */
 import { useEffect, useState } from "react";
-import { CheckCircle2, XCircle, KeyRound, RefreshCw, ShieldAlert, LogOut, Archive, RotateCcw, FolderOpen } from "lucide-react";
+import { CheckCircle2, XCircle, KeyRound, RefreshCw, ShieldAlert, LogOut, Archive, RotateCcw, FolderOpen, ShieldCheck } from "lucide-react";
 import ModelPicker from "../components/ModelPicker.jsx";
 import {
   getSettings, listModels, updateSettings, getAuthStatus, logout, changePassword, setNetworkAccess,
-  listBackups, createBackup, restoreBackup, revealBackups,
+  listBackups, createBackup, restoreBackup, revealBackups, getSafeMode, setSafeMode,
 } from "../api.js";
 
 export default function SettingsPage() {
@@ -128,6 +129,7 @@ export default function SettingsPage() {
           {saved && <p className="mt-2 text-xs text-emerald-600">{saved}</p>}
         </Card>
 
+        <SafeModeCard />
         <SecurityCard />
         <BackupCard />
       </div>
@@ -353,6 +355,63 @@ function BackupCard() {
         ))}
       </ul>
       {message.text && <p className={`mt-2 text-xs ${message.ok ? "text-emerald-600" : "text-red-600"}`}>{message.text}</p>}
+    </Card>
+  );
+}
+
+// ---- Safe mode -------------------------------------------------------------------
+function SafeModeCard() {
+  const [on, setOn] = useState(null);
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    getSafeMode().then((r) => setOn(r.on));
+  }, []);
+
+  async function toggle() {
+    setError("");
+    try {
+      const r = await setSafeMode(!on, password);
+      setOn(r.on);
+      setPassword("");
+      window.dispatchEvent(new Event("lemur:safe-mode")); // tell the sidebar and banner
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+
+  if (on === null) return null;
+  return (
+    <Card
+      title="Safe mode"
+      subtitle="A lockdown switch. While it's on: no terminal commands (yours or the AI's), no internet (Claude and downloads are off), and no plugins. Local chat and approved file edits still work."
+    >
+      <div className="flex flex-wrap items-center gap-3">
+        <span className={`flex items-center gap-1.5 text-sm font-medium ${on ? "text-emerald-700" : "text-zinc-600"}`}>
+          <ShieldCheck size={16} /> Safe mode is {on ? "ON" : "off"}
+        </span>
+        {on && (
+          <input
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="Password to turn off"
+            className="flex-1 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm outline-none"
+          />
+        )}
+        <button
+          onClick={toggle}
+          disabled={on && !password}
+          className={`rounded-lg px-4 py-2 text-sm font-medium disabled:bg-zinc-200 disabled:text-zinc-400 ${
+            on ? "border border-zinc-300 text-zinc-700 hover:bg-zinc-200" : "bg-emerald-700 text-white hover:bg-emerald-800"
+          }`}
+        >
+          {on ? "Turn off" : "Turn on Safe mode"}
+        </button>
+      </div>
+      {!on && <p className="mt-2 text-xs text-zinc-500">Turning it on also stops anything running right now. Turning it off needs your password.</p>}
+      {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
     </Card>
   );
 }

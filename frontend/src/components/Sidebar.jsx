@@ -9,8 +9,11 @@
   "Props" are the inputs a component receives from its parent, like
   arguments to a function. Here: current (which section is open) and
   onChange (what to call when you click a different one).
+
+  At the bottom: a red EMERGENCY STOP button (same as pressing ⌘ + .), which
+  stops everything running, and a shield that shows when Safe mode is on.
 */
-import { MessageSquare, Code2, Workflow, GraduationCap, Settings } from "lucide-react";
+import { MessageSquare, Code2, Workflow, GraduationCap, Settings, ScrollText, OctagonX, ShieldCheck } from "lucide-react";
 import LemurLogo from "./LemurLogo.jsx";
 
 const SECTIONS = [
@@ -18,9 +21,10 @@ const SECTIONS = [
   { id: "code", label: "Code Builder", icon: Code2 },
   { id: "canvas", label: "Assembly Line", icon: Workflow },
   { id: "train", label: "Train", icon: GraduationCap },
+  { id: "activity", label: "Activity", icon: ScrollText },
 ];
 
-export default function Sidebar({ current, onChange }) {
+export default function Sidebar({ current, onChange, safeMode, onEmergencyStop }) {
   return (
     <nav className="flex w-[76px] shrink-0 flex-col items-center gap-1.5 border-r border-zinc-300/70 bg-[#DCDCDF] py-3">
       {/* App logo: the lemur on an orange tile */}
@@ -32,8 +36,24 @@ export default function Sidebar({ current, onChange }) {
         <NavButton key={s.id} section={s} active={current === s.id} onClick={() => onChange(s.id)} />
       ))}
 
-      {/* Push Settings to the bottom */}
+      {/* Push the rest to the bottom */}
       <div className="flex-1" />
+      {safeMode && (
+        <button
+          onClick={() => onChange("settings")}
+          title="Safe mode is ON: no commands, no internet, no plugins. Click to change it in Settings."
+          className="mb-1 flex w-[66px] flex-col items-center gap-0.5 rounded-xl bg-emerald-100 py-1.5 text-[10px] font-semibold text-emerald-800"
+        >
+          <ShieldCheck size={18} /> Safe mode
+        </button>
+      )}
+      <button
+        onClick={onEmergencyStop}
+        title="Emergency Stop (⌘ + .): stop every command, Assembly Line run, training, and AI reply right now"
+        className="mb-1 flex w-[66px] flex-col items-center gap-0.5 rounded-xl bg-red-600 py-1.5 text-[10px] font-semibold text-white shadow-md shadow-red-900/20 hover:bg-red-700 active:scale-95"
+      >
+        <OctagonX size={20} /> Stop all
+      </button>
       <NavButton
         section={{ id: "settings", label: "Settings", icon: Settings }}
         active={current === "settings"}

@@ -29,6 +29,7 @@ from fastapi import APIRouter, File, HTTPException, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel
 
+import activity
 import database
 import providers
 from training import jobs
@@ -123,6 +124,7 @@ def status():
 async def start(body: StartTraining):
     # "async" matters here: it runs this on the server's main loop, which is the
     # only place a background job (the training) can be started from.
+    activity.log("training", "Training started", f"{body.base_model}, {body.preset}")
     try:
         return jobs.start(body.base_model, body.preset)
     except jobs.JobError as e:
@@ -132,6 +134,7 @@ async def start(body: StartTraining):
 @router.post("/cancel")
 def cancel():
     jobs.cancel()
+    activity.log("training", "Training cancelled")
     return {"ok": True}
 
 

@@ -18,6 +18,7 @@ every request, like a wristband at an event. Ours is marked:
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel
 
+import activity
 import security
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -62,6 +63,7 @@ def setup(body: PasswordBody, response: Response):
         security.set_password(body.password)
     except ValueError as e:
         raise HTTPException(400, str(e))
+    activity.log("security", "Password created")
     _give_cookie(response, security.new_session())
     return {"ok": True}
 
@@ -73,7 +75,9 @@ def login(body: PasswordBody, response: Response):
     try:
         token = security.try_login(body.password)
     except ValueError as e:
+        activity.log("security", "Login failed", str(e), "failed")
         raise HTTPException(401, str(e))
+    activity.log("security", "Logged in")
     _give_cookie(response, token)
     return {"ok": True}
 
@@ -81,6 +85,7 @@ def login(body: PasswordBody, response: Response):
 @router.post("/logout")
 def logout(request: Request, response: Response):
     security.end_session(request)
+    activity.log("security", "Logged out")
     response.delete_cookie(security.COOKIE_NAME, path="/")
     return {"ok": True}
 
@@ -94,6 +99,7 @@ def change_password(body: ChangePassword, request: Request, response: Response):
     except ValueError as e:
         raise HTTPException(400, str(e))
     # Log out every other session (e.g. one on another device), keep this one.
+    activity.log("security", "Password changed")
     security.end_all_sessions()
     _give_cookie(response, security.new_session())
     return {"ok": True}
@@ -105,4 +111,5 @@ def set_network(body: NetworkBody):
         raise HTTPException(400, "Wrong password.")
     import database
     database.set_setting("network_access", "on" if body.on else "off")
+    activity.log("security", "Network access turned " + ("ON" if body.on else "off"), "takes effect after restart")
     return {"network_access": body.on, "note": "Quit and reopen Lemur for this to take effect."}

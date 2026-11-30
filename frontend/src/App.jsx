@@ -15,8 +15,9 @@ import SettingsPage from "./pages/SettingsPage.jsx";
 import CodeBuilderPage from "./pages/CodeBuilderPage.jsx";
 import AssemblyLinePage from "./pages/AssemblyLinePage.jsx";
 import TrainPage from "./pages/TrainPage.jsx";
+import ActivityPage from "./pages/ActivityPage.jsx";
 import LoginScreen from "./components/LoginScreen.jsx";
-import { getAuthStatus } from "./api.js";
+import { getAuthStatus, emergencyStop, getSafeMode } from "./api.js";
 
 export default function App() {
   // Login state from the backend: null = still checking.
@@ -29,6 +30,43 @@ export default function App() {
     window.addEventListener("lemur:logged-out", refreshAuth);
     return () => window.removeEventListener("lemur:logged-out", refreshAuth);
   }, []);
+  // Safe mode on/off (backend/safety.py). Settings fires "lemur:safe-mode" when it changes.
+  const [safeMode, setSafeMode] = useState(false);
+  const refreshSafeMode = () => getSafeMode().then((r) => setSafeMode(r.on)).catch(() => {});
+  useEffect(() => {
+    window.addEventListener("lemur:safe-mode", refreshSafeMode);
+    return () => window.removeEventListener("lemur:safe-mode", refreshSafeMode);
+  }, []);
+  useEffect(() => {
+    if (auth?.logged_in) refreshSafeMode();
+  }, [auth?.logged_in]);
+
+  // EMERGENCY STOP: the sidebar button, or ⌘ + . (Command + period, the classic Mac "stop" keys).
+  const [toast, setToast] = useState(null);
+  async function stopEverything() {
+    try {
+      const { stopped } = await emergencyStop();
+      const parts = [];
+      if (stopped.commands) parts.push(`${stopped.commands} command(s)`);
+      if (stopped.runs) parts.push(`${stopped.runs} Assembly Line run(s)`);
+      if (stopped.training) parts.push("training");
+      setToast(`Emergency Stop: stopped ${parts.length ? parts.join(", ") : "everything"} and any AI replies in progress.`);
+    } catch (e) {
+      setToast(`Emergency Stop: ${e.message}`);
+    }
+    setTimeout(() => setToast(null), 5000);
+  }
+  useEffect(() => {
+    function onKey(e) {
+      if (e.metaKey && e.key === ".") {
+        e.preventDefault();
+        stopEverything();
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   // Remember which section is open, even after a page refresh.
   const [section, setSection] = useState(() => localStorage.getItem("section") || "chat");
 
@@ -42,13 +80,24 @@ export default function App() {
 
   return (
     <div className="flex h-full">
-      <Sidebar current={section} onChange={changeSection} />
-      <main className="flex-1 min-w-0">
-        {section === "chat" && <ChatPage />}
-        {section === "code" && <CodeBuilderPage />}
-        {section === "canvas" && <AssemblyLinePage />}
-        {section === "train" && <TrainPage />}
-        {section === "settings" && <SettingsPage />}
+      <Sidebar current={section} onChange={changeSection} safeMode={safeMode} onEmergencyStop={stopEverything} />
+      <main className="flex min-w-0 flex-1 flex-col">
+        {safeMode && (
+          <div className="shrink-0 bg-emerald-700 px-4 py-1 text-center text-xs font-medium text-white">
+            Safe mode is ON: no commands, no internet (cloud models off), no plugins. Turn it off in Settings.
+          </div>
+        )}
+        {toast && (
+          <div className="fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-lg bg-zinc-950 px-4 py-2.5 text-sm text-white shadow-lg">{toast}</div>
+        )}
+        <div className="min-h-0 flex-1">
+          {section === "chat" && <ChatPage />}
+          {section === "code" && <CodeBuilderPage />}
+          {section === "canvas" && <AssemblyLinePage />}
+          {section === "train" && <TrainPage />}
+          {section === "activity" && <ActivityPage />}
+          {section === "settings" && <SettingsPage />}
+        </div>
       </main>
     </div>
   );

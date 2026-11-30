@@ -13,6 +13,7 @@ import subprocess
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+import activity
 import backup
 import chain
 from code_tools import sandbox
@@ -33,7 +34,9 @@ def list_all():
 @router.post("")
 def make():
     try:
-        return backup.create("manual")
+        b = backup.create("manual")
+        activity.log("data", "Backup made", b["name"])
+        return b
     except OSError as e:
         raise HTTPException(500, f"Couldn't write the backup: {e}")
 
@@ -48,9 +51,12 @@ def restore(body: RestoreBody):
     if sandbox.RUNNING:
         raise HTTPException(400, "A Code Builder command is running. Stop it first, then restore.")
     try:
-        return backup.restore(body.name)
+        r = backup.restore(body.name)
     except backup.BackupError as e:
+        activity.log("data", "Restore failed", f"{body.name}: {e}", "error")
         raise HTTPException(400, str(e))
+    activity.log("data", "Backup restored", body.name)
+    return r
 
 
 @router.post("/reveal")

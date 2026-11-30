@@ -22,6 +22,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 import chain
+import activity
 import database
 import file_store
 from code_tools import sandbox
@@ -168,6 +169,7 @@ def summaries(body: SummaryRequest):
 
 @router.post("/{canvas_id}/run")
 async def run(canvas_id: str):
+    activity.log("canvas", "Assembly Line run started", f"canvas {(database.get_canvas(canvas_id) or {}).get('name', canvas_id)}")
     try:
         return chain.start_run(canvas_id)
     except (chain.LoopError, ValueError) as e:
@@ -182,4 +184,5 @@ def run_status(canvas_id: str):
 @router.post("/{canvas_id}/run/stop")
 def stop(canvas_id: str):
     chain.stop_run(canvas_id)
+    activity.log("canvas", "Assembly Line run stopped", f"canvas {canvas_id}")
     return {"ok": True}
