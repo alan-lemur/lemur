@@ -22,6 +22,7 @@ import LemurLogo from "./LemurLogo.jsx";
 import WhereBadge from "./WhereBadge.jsx";
 import FilePreview from "./FilePreview.jsx";
 import { AutoLineCard, WholeDocOffer } from "./AutoLineCard.jsx";
+import ConfidenceBadge from "./ConfidenceBadge.jsx";
 import {
   addExample,
   createConversation,
@@ -443,8 +444,14 @@ function citedFiles(message, files) {
   for (const src of message.meta?.sources || []) {
     add(files.find((f) => f.id === src.file_id), src.page ?? null);
   }
+  // Pages Lemur matched itself are checked against the actual passages; a page the AI
+  // wrote can be wrong. So for a file with matched pages, show only those.
+  const verified = (fileId) => (message.meta?.sources || []).some((src) => src.file_id === fileId && src.page != null);
+  const checked = chips.filter(
+    (c) => !(c.page != null && verified(c.file.id) && !(message.meta?.sources || []).some((src) => src.file_id === c.file.id && src.page === c.page))
+  );
   // If a file has a page-specific chip, drop its page-less one.
-  return chips.filter((c) => c.page != null || !chips.some((o) => o.file.id === c.file.id && o.page != null));
+  return checked.filter((c) => c.page != null || !checked.some((o) => o.file.id === c.file.id && o.page != null));
 }
 
 function MessageRow({ message, prompt, onOpenFile, contextFiles, onReadWhole, onAutoLineFinished }) {
@@ -476,6 +483,7 @@ function MessageRow({ message, prompt, onOpenFile, contextFiles, onReadWhole, on
         ) : (
           <Markdown text={message.content} />
         )}
+        {!isUser && !message.pending && <ConfidenceBadge confidence={message.meta?.confidence} />}
         {/* Whole-document questions (backend/auto_line.py) */}
         {message.meta?.auto_line?.status === "running" && <AutoLineCard info={message.meta.auto_line} onFinished={onAutoLineFinished} />}
         {message.meta?.whole_doc_offer && <WholeDocOffer offer={message.meta.whole_doc_offer} onRead={onReadWhole} />}

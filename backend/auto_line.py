@@ -35,6 +35,7 @@ import time
 
 import activity
 import chain
+import confidence
 import database
 import doc_index
 import file_store
@@ -244,6 +245,16 @@ async def _deliver(chat_id: str, canvas_id: str, provider_name: str, model: str)
             sources = grounding.find_sources(answer, notes, min_overlap=0.5)
             if sources:
                 meta["sources"] = sources
+            # Confidence: the Answer box's own word-certainty, plus how much of the answer
+            # matches the readers' notes.
+            answer_box = next((n for n in canvas["data"]["nodes"] if n["id"] == "answer"), None)
+            box_msgs = database.list_messages(answer_box["data"]["conversation_id"]) if answer_box else []
+            box_conf = ((box_msgs[-1].get("meta") or {}).get("confidence") or {}) if box_msgs else {}
+            sup = confidence.support(answer, notes)
+            parts = [x for x in (box_conf.get("certainty"), sup) if x is not None]
+            if parts:
+                meta["confidence"] = {"score": round(sum(parts) / len(parts)), "certainty": box_conf.get("certainty"),
+                                      "support": sup, "least_sure": box_conf.get("least_sure", []), "notes_based": True}
     else:
         content = ("Reading the whole document didn't finish: " + ((run or {}).get("message") or "the run ended early.") +
                    " Open the Assembly Line to see which box stopped, and run it again from there.")

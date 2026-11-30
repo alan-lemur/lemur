@@ -79,7 +79,12 @@ class OllamaProvider(Provider):
     async def stream_chat(self, model, messages, system=None):
         # Ollama accepts the system prompt as just another message at the start.
         full = ([{"role": "system", "content": system}] if system else []) + messages
-        body = {"model": model, "messages": full, "stream": True, "options": {"num_ctx": self.num_ctx}}
+        # logprobs: Ollama also reports how sure the model was of each word (confidence.py).
+        body = {"model": model, "messages": full, "stream": True, "logprobs": True, "top_logprobs": 1,
+                "options": {"num_ctx": self.num_ctx}}
+        # [(word piece, log probability of the model's TOP choice at that point)] for this reply.
+        # The top choice says how sure the model was, whatever word the random sampling then picked.
+        self.token_logprobs = []
 
         try:
             # timeout=None: big models can take a while to start answering.
@@ -101,6 +106,10 @@ class OllamaProvider(Provider):
                         data = json.loads(line)
                         if "error" in data:
                             raise ProviderError(f"Ollama error: {data['error']}")
+                        for x in data.get("logprobs") or []:
+                            top = (x.get("top_logprobs") or [x])[0]
+                            if "logprob" in top:
+                                self.token_logprobs.append((x.get("token", ""), top["logprob"]))
                         piece = data.get("message", {}).get("content", "")
                         if piece:
                             yield piece

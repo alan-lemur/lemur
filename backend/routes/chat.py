@@ -25,6 +25,7 @@ import ai_files
 import auto_line
 import doc_index
 import chain
+import confidence
 import activity
 import database
 import untrusted
@@ -251,6 +252,11 @@ async def chat_turn(conv_id: str, text: str):
             sources = grounding.find_sources(reply, excerpts)
             if sources:
                 meta = {"sources": sources}
+            # Confidence % for longer answers (confidence.py): how sure the model was of
+            # its words, and how much of the answer matches the document passages.
+            conf = confidence.score(reply, getattr(provider, "token_logprobs", None), excerpts)
+            if conf:
+                meta = {**(meta or {}), "confidence": conf}
             if offer:  # "Read the whole document (about 25 min)" button under this answer
                 meta = {**(meta or {}), "whole_doc_offer": offer}
             msg = database.add_message(conv_id, "assistant", reply, provider=provider.name, model=model, meta=meta)

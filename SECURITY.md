@@ -230,6 +230,9 @@ Code: `backend/file_store.py`, `backend/code_tools/checks.py`.
   - Passages are wrapped as untrusted data, like any file, so text inside a PDF can't give the AI orders.
   - **Page-level sources:** Lemur matches each sentence of the answer to the passages it was given and shows the pages as Sources chips. This is a word-overlap check, so treat it as "where to look", not proof: a heavily reworded answer may show fewer pages.
   - The AI is told to say when the passages it was given don't cover the question, instead of guessing.
+- **Confidence %** (`backend/confidence.py`) on longer answers. It blends the model's word-by-word certainty (from Ollama's probabilities) with how much of the answer matches your documents.
+  - Low scores are shown in red, with the names and numbers the model was least sure of.
+  - It helps you spot made-up facts, but it can't prove an answer right: models can be confidently wrong.
 - **Syntax check.**
   - When the Code Builder AI says it's done, Lemur checks the Python, JavaScript, JSON and shell files it changed.
   - It only **reads** them to see they're written correctly; it never runs them.

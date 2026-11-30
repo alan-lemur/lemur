@@ -175,6 +175,12 @@ Everything on Home is counted from Lemur's own data on your Mac. No AI is used, 
     - Jobs Lemur estimates at 5 minutes or less start by themselves, with a progress card in the chat (**Stop**, **Open in Assembly Line**), and the answer appears in the chat when they finish.
     - Longer jobs are offered under a normal answer: **Read the whole document** (with the number of readers and a time estimate).
     - The canvas stays in Assembly Line, where you can watch it, see every box's notes, or run it again.
+- **Confidence score.** Longer answers get a **Confidence %** pill: green (80%+), amber (60–79%), or red ("double-check this"). Click it to see what it's made of:
+  - **Certainty:** how sure the model was of the words it wrote. Ollama reports this for every word, and made-up facts come with more hesitation.
+  - **Support:** when your documents were used, how much of the answer matches them.
+  - **Least sure about:** the names, numbers, and dates it hesitated on. Those are the ones to check.
+  - It's an estimate, not a guarantee. Claude doesn't report word probabilities, so Claude answers only get a score when documents were used.
+  - Sources chips prefer pages Lemur verified itself: if the AI cites a wrong page, the chip shows the right one.
 - **AI memory (context window)**, in Settings: how much the local AI reads at once. **Standard (8k)**, **Large (16k, the default)**, or **Maximum** (the model's limit: 32k for qwen2.5-coder). Bigger fits more files and gives automatic Assembly Lines fewer, bigger parts, but replies start slower and use more memory.
   - **Files the AI writes**: when the AI writes a complete file in a labeled code block (for example ```` ```python hello.py ````), it's saved here automatically.
   - Click a file to **preview** it. The 👁 eye switches whether the AI can see it, and 🗑 removes it.
