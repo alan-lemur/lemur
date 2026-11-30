@@ -96,6 +96,18 @@ def newest_change(*paths: Path) -> float:
     return newest
 
 
+def native_arch() -> list[str]:
+    """On Apple Silicon Macs, macOS sometimes opens Lemur.app in Intel mode (Rosetta),
+    because the app is a script. Node then runs as Intel too and can't load the build
+    tools installed for Apple Silicon ("Cannot find module ...darwin-x64.node").
+    Prefixing `arch -arm64` makes it run natively. Returns [] on Intel Macs."""
+    try:
+        out = subprocess.run(["sysctl", "-n", "hw.optional.arm64"], capture_output=True, text=True).stdout.strip()
+    except OSError:
+        return []
+    return ["/usr/bin/arch", "-arm64"] if out == "1" else []
+
+
 def build_frontend_if_needed():
     built = FRONTEND / "dist" / "index.html"
     sources = (FRONTEND / "src", FRONTEND / "public", FRONTEND / "index.html", FRONTEND / "vite.config.js")
@@ -106,11 +118,12 @@ def build_frontend_if_needed():
     if not npm:
         raise RuntimeError("Lemur needs Node.js to build its window contents. Install it from nodejs.org, then open Lemur again.")
     env = dict(os.environ, PATH=f"{Path(npm).parent}:{os.environ.get('PATH', '')}")
+    run_npm = native_arch() + [npm]
     if not (FRONTEND / "node_modules").exists():
         log("Installing website libraries (first time only)…")
-        subprocess.run([npm, "install"], cwd=FRONTEND, env=env, check=True)
+        subprocess.run(run_npm + ["install"], cwd=FRONTEND, env=env, check=True)
     log("Building the website…")
-    result = subprocess.run([npm, "run", "build"], cwd=FRONTEND, env=env, capture_output=True, text=True)
+    result = subprocess.run(run_npm + ["run", "build"], cwd=FRONTEND, env=env, capture_output=True, text=True)
     if result.returncode == 0:
         return
     # Write npm's own explanation into the log, so the reason isn't lost.

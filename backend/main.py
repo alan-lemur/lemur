@@ -83,5 +83,19 @@ def health():
 # Serve the built website (made by `npm run build`) at "/", so one server does everything.
 # This comes LAST so the /api/... addresses above always win.
 FRONTEND_DIST = Path(__file__).resolve().parent.parent / "frontend" / "dist"
+
+
+class WebsiteFiles(StaticFiles):
+    """Serves the website. The page itself (index.html) is marked "no-cache", so the window
+    always checks for a newer version instead of showing a saved old copy after an update.
+    The rest (assets/index-<random>.js) gets a new name every build, so it can be saved."""
+
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        if response.media_type == "text/html":
+            response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 if FRONTEND_DIST.exists():
-    app.mount("/", StaticFiles(directory=FRONTEND_DIST, html=True), name="frontend")
+    app.mount("/", WebsiteFiles(directory=FRONTEND_DIST, html=True), name="frontend")
