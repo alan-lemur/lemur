@@ -1,43 +1,25 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <!-- WHAT THIS FILE DOES: the Lemur app icon (a ring-tailed lemur), used for the Dock/Finder icon. -->
+  <!-- WHAT THIS FILE DOES: the Lemur app icon, used for the Dock/Finder icon (and the browser tab).
+       An atom whose three orbits are ring-tailed lemur tails: white with black rings.
+       The in-app version is frontend/src/components/LemurLogo.jsx. -->
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#FB923C"/>
       <stop offset="1" stop-color="#EA580C"/>
     </linearGradient>
-    <clipPath id="tile"><rect x="100" y="100" width="824" height="824" rx="185"/></clipPath>
   </defs>
   <!-- orange rounded-square tile (macOS icon shape) -->
   <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)"/>
-  <g clip-path="url(#tile)">
-    <!-- ringed tail curling up behind the head: white tail with black rings -->
-    <path d="M610 905 C 840 870, 870 640, 790 530 C 745 470, 690 480, 690 540"
-          fill="none" stroke="#F5F5F4" stroke-width="70" stroke-linecap="round"/>
-    <path d="M610 905 C 840 870, 870 640, 790 530 C 745 470, 690 480, 690 540"
-          fill="none" stroke="#111111" stroke-width="72" stroke-linecap="butt" stroke-dasharray="40 40" stroke-dashoffset="20"/>
+  <!-- three orbits, each a ringed tail (the dash offsets stagger the rings) -->
+  <g>
+    <ellipse cx="512" cy="512" rx="330" ry="118" fill="none" transform="rotate(0 512 512)" stroke="#F5F5F4" stroke-width="40"/>
+    <ellipse cx="512" cy="512" rx="330" ry="118" fill="none" transform="rotate(0 512 512)" stroke="#111111" stroke-width="41" stroke-dasharray="30 30" stroke-dashoffset="0"/>
+    <ellipse cx="512" cy="512" rx="330" ry="118" fill="none" transform="rotate(60 512 512)" stroke="#F5F5F4" stroke-width="40"/>
+    <ellipse cx="512" cy="512" rx="330" ry="118" fill="none" transform="rotate(60 512 512)" stroke="#111111" stroke-width="41" stroke-dasharray="30 30" stroke-dashoffset="15"/>
+    <ellipse cx="512" cy="512" rx="330" ry="118" fill="none" transform="rotate(-60 512 512)" stroke="#F5F5F4" stroke-width="40"/>
+    <ellipse cx="512" cy="512" rx="330" ry="118" fill="none" transform="rotate(-60 512 512)" stroke="#111111" stroke-width="41" stroke-dasharray="30 30" stroke-dashoffset="30"/>
   </g>
-  <!-- head (lemur face shapes are drawn on a 64x64 grid, scaled up) -->
-  <g transform="translate(192 214) scale(9.4)">
-    <!-- ears -->
-    <path d="M13 24 L8 5 L27 15 Z" fill="#111111"/>
-    <path d="M51 24 L56 5 L37 15 Z" fill="#111111"/>
-    <path d="M14.5 20 L11.5 10 L23 16 Z" fill="#6B6B6B"/>
-    <path d="M49.5 20 L52.5 10 L41 16 Z" fill="#6B6B6B"/>
-    <!-- face -->
-    <path d="M10 25 C10 11, 54 11, 54 25 C54 38, 42 48, 32 58 C22 48, 10 38, 10 25 Z" fill="#FAFAF9" stroke="#111111" stroke-width="1.6"/>
-    <!-- grey forehead -->
-    <path d="M22 15 C27 13, 37 13, 42 15 C39 21, 35 23, 32 28 C29 23, 25 21, 22 15 Z" fill="#9CA3AF"/>
-    <!-- black eye patches -->
-    <path d="M14 26 C15 21, 25 21, 28 27 C30 33, 29 40, 27 44 C22 42, 13 34, 14 26 Z" fill="#111111"/>
-    <path d="M50 26 C49 21, 39 21, 36 27 C34 33, 35 40, 37 44 C42 42, 51 34, 50 26 Z" fill="#111111"/>
-    <!-- orange eyes -->
-    <circle cx="22" cy="29" r="4.6" fill="#F97316"/>
-    <circle cx="42" cy="29" r="4.6" fill="#F97316"/>
-    <circle cx="22" cy="29.4" r="2" fill="#111111"/>
-    <circle cx="42" cy="29.4" r="2" fill="#111111"/>
-    <circle cx="23.3" cy="27.7" r="0.9" fill="#FFFFFF"/>
-    <circle cx="43.3" cy="27.7" r="0.9" fill="#FFFFFF"/>
-    <!-- black snout -->
-    <path d="M27 46 C29 44, 35 44, 37 46 L32 57.5 Z" fill="#111111"/>
-  </g>
+  <!-- an electron on one orbit, and the nucleus -->
+  <g transform="rotate(60 512 512)"><circle cx="764.8" cy="587.8" r="44" fill="#111111" stroke="#F5F5F4" stroke-width="10"/></g>
+  <circle cx="512" cy="512" r="66" fill="#111111" stroke="#F5F5F4" stroke-width="12"/>
 </svg>

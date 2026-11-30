@@ -474,7 +474,7 @@ function MessageRow({ message, prompt, onOpenFile, contextFiles, onReadWhole, on
           isUser ? "bg-zinc-300 text-zinc-700" : "bg-zinc-950"
         }`}
       >
-        {isUser ? <User size={15} /> : <LemurLogo size={20} />}
+        {isUser ? <User size={15} /> : <LemurLogo size={20} onDark />}
       </div>
       <div className="min-w-0 flex-1 pt-0.5">
         <div className="mb-0.5">
@@ -582,7 +582,7 @@ function EmptyState() {
   return (
     <div className="mt-24 text-center">
       <div className="mx-auto mb-4 grid h-16 w-16 place-items-center rounded-2xl bg-zinc-950 shadow-lg shadow-black/10">
-        <LemurLogo size={44} />
+        <LemurLogo size={44} onDark />
       </div>
       <h2 className="text-xl font-semibold text-zinc-900">What are we building today?</h2>
       <p className="mt-1 text-sm text-zinc-500">Running locally on your Mac. Nothing leaves your computer.</p>

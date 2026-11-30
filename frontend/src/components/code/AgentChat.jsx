@@ -222,7 +222,11 @@ export default function AgentChat({ project, conversationId, openFile, onNewChat
     <div className="flex h-full flex-col">
       <header className="flex h-10 shrink-0 items-center justify-between border-b border-zinc-200/80 px-3">
         <span className="flex items-center gap-1.5 text-sm font-medium text-zinc-800">
-          <LemurLogo size={16} /> AI assistant
+          {/* on its orange tile: the logo's white rings would vanish on the white header */}
+          <span className="grid h-5 w-5 place-items-center rounded-md bg-orange-500">
+            <LemurLogo size={15} />
+          </span>{" "}
+          AI assistant
         </span>
         <button onClick={startNewChat} title="New AI chat" className="flex items-center gap-1 rounded px-2 py-1 text-xs text-zinc-600 hover:bg-zinc-200 hover:text-zinc-900">
           <RotateCcw size={12} /> New chat
@@ -351,7 +355,7 @@ function AgentMessage({ message, actions, onDecide, deciding }) {
   return (
     <div className="mb-4 flex gap-2">
       <div className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-zinc-950">
-        <LemurLogo size={17} />
+        <LemurLogo size={17} onDark />
       </div>
       <div className="min-w-0 flex-1 text-sm">
         <WhereBadge provider={message.provider} model={message.model} />

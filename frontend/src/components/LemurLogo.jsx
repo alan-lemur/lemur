@@ -1,40 +1,47 @@
 /*
   WHAT THIS FILE DOES:
-  Lemur's logo: a ring-tailed lemur's face, drawn as an SVG (shapes described in
-  code, so it stays sharp at any size). Black ears and eye patches, orange eyes,
-  black nose. The full app icon (with the striped tail) is desktop/icon/lemur-icon.svg.
+  Lemur's logo: an atom whose three orbits are ring-tailed lemur tails (white with
+  black rings), with a nucleus and one electron. Drawn as an SVG (shapes described
+  in code, so it stays sharp at any size). The full app icon, on its orange tile, is
+  desktop/icon/lemur-icon.svg.
 
-  Use it like:  <LemurLogo size={28} />
+  Use it like:  <LemurLogo size={28} />            (on the orange tile)
+                <LemurLogo size={20} onDark />     (on a black tile: grey rings, orange nucleus)
+
+  Small sizes (24 px and under) draw fewer, wider rings so the stripes don't blur into grey.
 */
-export default function LemurLogo({ size = 28, className = "" }) {
-  return (
-    <svg width={size} height={size} viewBox="6 3 52 57" className={className} aria-label="Lemur">
-      {/* ears */}
-      <path d="M13 24 L8 5 L27 15 Z" fill="#111111" />
-      <path d="M51 24 L56 5 L37 15 Z" fill="#111111" />
-      <path d="M14.5 20 L11.5 10 L23 16 Z" fill="#6B6B6B" />
-      <path d="M49.5 20 L52.5 10 L41 16 Z" fill="#6B6B6B" />
-      {/* face */}
-      <path
-        d="M10 25 C10 11, 54 11, 54 25 C54 38, 42 48, 32 58 C22 48, 10 38, 10 25 Z"
-        fill="#FAFAF9"
-        stroke="#111111"
-        strokeWidth="2"
+export default function LemurLogo({ size = 28, onDark = false, className = "" }) {
+  const small = size <= 24;
+  const band = onDark ? "#71717A" : "#111111"; // the tail's dark rings
+  const light = "#F5F5F4"; // the tail's white rings
+  const core = onDark ? "#F97316" : "#111111"; // nucleus and electron
+  const width = small ? 62 : 44;
+  const ring = small ? 62 : 30;
+  const orbit = (rotate, offset) => (
+    <g key={rotate} transform={`rotate(${rotate} 512 512)`}>
+      <ellipse cx="512" cy="512" rx="330" ry="118" fill="none" stroke={light} strokeWidth={width} />
+      <ellipse
+        cx="512"
+        cy="512"
+        rx="330"
+        ry="118"
+        fill="none"
+        stroke={band}
+        strokeWidth={width + 1}
+        strokeDasharray={`${ring} ${ring}`}
+        strokeDashoffset={offset * ring}
       />
-      {/* grey forehead */}
-      <path d="M22 15 C27 13, 37 13, 42 15 C39 21, 35 23, 32 28 C29 23, 25 21, 22 15 Z" fill="#9CA3AF" />
-      {/* black eye patches */}
-      <path d="M14 26 C15 21, 25 21, 28 27 C30 33, 29 40, 27 44 C22 42, 13 34, 14 26 Z" fill="#111111" />
-      <path d="M50 26 C49 21, 39 21, 36 27 C34 33, 35 40, 37 44 C42 42, 51 34, 50 26 Z" fill="#111111" />
-      {/* orange eyes with black pupils */}
-      <circle cx="22" cy="29" r="4.6" fill="#F97316" />
-      <circle cx="42" cy="29" r="4.6" fill="#F97316" />
-      <circle cx="22" cy="29.4" r="2" fill="#111111" />
-      <circle cx="42" cy="29.4" r="2" fill="#111111" />
-      <circle cx="23.3" cy="27.7" r="0.9" fill="#FFFFFF" />
-      <circle cx="43.3" cy="27.7" r="0.9" fill="#FFFFFF" />
-      {/* black snout */}
-      <path d="M27 46 C29 44, 35 44, 37 46 L32 57.5 Z" fill="#111111" />
+    </g>
+  );
+  return (
+    <svg width={size} height={size} viewBox="150 150 724 724" className={className} aria-label="Lemur">
+      {orbit(0, 0)}
+      {orbit(60, 0.5)}
+      {orbit(-60, 1)}
+      <g transform="rotate(60 512 512)">
+        <circle cx="764.8" cy="587.8" r={small ? 58 : 44} fill={core} stroke={light} strokeWidth="10" />
+      </g>
+      <circle cx="512" cy="512" r={small ? 84 : 66} fill={core} stroke={light} strokeWidth="12" />
     </svg>
   );
 }
