@@ -357,6 +357,9 @@ def install_menu_bar():
     def create_status_item():
         target = MenuTarget.alloc().init()
         item = NSStatusBar.systemStatusBar().statusItemWithLength_(-1)  # -1 = as wide as needed
+        # Remember where you ⌘-drag the icon, so it comes back in the same spot next launch
+        # (otherwise macOS puts it at the far left, which on a notched Mac is behind the notch).
+        item.setAutosaveName_("LemurMenuBarIcon")
         if ICON_PNG.exists():
             image = NSImage.alloc().initWithContentsOfFile_(str(ICON_PNG))
             image.setSize_((18, 18))
