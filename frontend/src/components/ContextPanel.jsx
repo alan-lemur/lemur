@@ -40,7 +40,11 @@ export default function ContextPanel({
   const allFiles = [...files, ...projectFiles];
   const inContext = allFiles.filter((f) => f.in_context);
   // (Big indexed documents are searched, not sent whole, so they count as their search budget at most.)
-  const sentSize = (f) => (f.index?.status === "ready" ? Math.min(f.index.chars || 0, 20000) : f.mime === "application/pdf" ? 0 : f.size);
+  // Images and other non-text files aren't sent to the AI at all, so they count as 0.
+  const isMedia = (f) => /^(image|audio|video)\//.test(f.mime || "");
+  const sentSize = (f) =>
+    f.index?.status === "ready" ? Math.min(f.index.chars || 0, 20000) : f.mime === "application/pdf" || isMedia(f) ? 0 : f.size;
+  const hasImages = inContext.some((f) => f.mime?.startsWith("image/"));
   const approxTokens = Math.round(inContext.reduce((sum, f) => sum + sentSize(f), 0) / 4);
   const tooBig = approxTokens > 10000; // the local model's file budget (see backend/providers/ollama.py)
 
@@ -110,6 +114,7 @@ export default function ContextPanel({
               About {approxTokens.toLocaleString()} tokens of files in use.
               {tooBig && " That's more than the local model can read at once, so long files will be cut short."}
               {inContext.some((f) => f.index?.status === "ready") && " Big documents are searched: each message reads only the most relevant passages."}
+              {hasImages && " The AI can't see images yet: the local model reads text only."}
             </span>
           </div>
         )}
