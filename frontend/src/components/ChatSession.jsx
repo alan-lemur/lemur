@@ -18,6 +18,7 @@ import { ArrowUp, Square, AlertTriangle, User, Paperclip, PanelRightOpen, FileCh
 import Markdown from "./Markdown.jsx";
 import ModelPicker from "./ModelPicker.jsx";
 import ContextPanel from "./ContextPanel.jsx";
+import ScanDialog from "./ScanDialog.jsx";
 import LemurLogo from "./LemurLogo.jsx";
 import WhereBadge from "./WhereBadge.jsx";
 import FilePreview from "./FilePreview.jsx";
@@ -35,6 +36,8 @@ import {
   streamMessage,
   uploadFiles,
   uploadProjectFiles,
+  scanIntoChat,
+  scanIntoProject,
 } from "../api.js";
 
 export default function ChatSession({ conversationId, onConversationCreated, onActivity, newChatPlace, project }) {
@@ -162,6 +165,22 @@ export default function ChatSession({ conversationId, onConversationCreated, onA
     } catch (e) {
       setError(e.message);
     }
+  }
+
+  // The scanner: photos of pages -> one searchable PDF, in this chat or its project.
+  const [scanOpen, setScanOpen] = useState(false);
+  async function handleScan(photos, name, straighten, target) {
+    let result;
+    let id;
+    if (target === "project" && project?.id) {
+      result = await scanIntoProject(project.id, photos, name, straighten);
+    } else {
+      id = await ensureConversationId(); // a brand-new chat gets its id here
+      result = await scanIntoChat(id, photos, name, straighten);
+    }
+    await refreshFiles(id);
+    setPanelOpen(true);
+    flash([result.file.id]);
   }
 
   // Upload into the PROJECT (every chat in it will see the files), not just this chat.
@@ -410,6 +429,7 @@ export default function ChatSession({ conversationId, onConversationCreated, onA
           onUploadProject={handleProjectUpload}
           highlightIds={highlightIds}
           onUpload={handleUpload}
+          onScan={() => setScanOpen(true)}
           onToggle={toggleFile}
           onDelete={removeFile}
           onPreview={setPreviewFile}
@@ -418,6 +438,7 @@ export default function ChatSession({ conversationId, onConversationCreated, onA
       )}
 
       {previewFile && <FilePreview file={previewFile} onClose={() => setPreviewFile(null)} />}
+      {scanOpen && <ScanDialog project={project} onScan={handleScan} onClose={() => setScanOpen(false)} />}
     </div>
   );
 }

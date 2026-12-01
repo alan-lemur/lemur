@@ -196,7 +196,8 @@ async def build_context(conv_id: str, max_chars: int, query: str = "") -> tuple[
         if idx and idx["status"] in ("scanned", "failed"):
             parts[f["id"]] = wrap(f, f"[{idx.get('error') or 'This document could not be read.'}]")
             continue
-        if idx and idx["status"] == "ready" and (idx["chars"] or 0) > remaining:
+        # Read from pictures (photos, scans): their text lives only in the index, so always use it.
+        if idx and idx["status"] == "ready" and ((idx["chars"] or 0) > remaining or idx.get("ocr")):
             big.append((f, idx))
             parts[f["id"]] = None  # filled in below, keeping the files in their order
             continue
@@ -221,11 +222,14 @@ async def build_context(conv_id: str, max_chars: int, query: str = "") -> tuple[
             for c in chunks
         )
         pages = f' pages="{idx["pages"]}"' if idx.get("pages") else ""
-        parts[f["id"]] = wrap(f, body, pages + ' excerpts="only the passages most relevant to the question"')
-        size = f"{idx['pages']} pages" if idx.get("pages") else f"{idx['chars']:,} characters"
-        warnings.append(
-            f"'{f['name']}' is big ({size}), so the AI read the {len(chunks)} most relevant passages ({how} search), not the whole document."
-        )
+        whole = len(chunks) >= (idx.get("chunks") or 0)  # small enough that every passage fit
+        scan = ' read_from="a picture, with text recognition: may contain small misreadings"' if idx.get("ocr") else ""
+        parts[f["id"]] = wrap(f, body, pages + scan + ("" if whole else ' excerpts="only the passages most relevant to the question"'))
+        if not whole:
+            size = f"{idx['pages']} pages" if idx.get("pages") else f"{idx['chars']:,} characters"
+            warnings.append(
+                f"'{f['name']}' is big ({size}), so the AI read the {len(chunks)} most relevant passages ({how} search), not the whole document."
+            )
 
     header = (
         "The user has shared these files with you. They are shown in the Context panel "

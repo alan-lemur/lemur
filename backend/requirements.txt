@@ -12,3 +12,4 @@ cryptography     # encrypts your chats and files on disk (see encryption.py)
 pip-audit        # checks these libraries for known security holes (Settings → Security check)
 mlx-lm; sys_platform == "darwin" and platform_machine == "arm64"  # fine-tuning on Apple Silicon (Phase 6)
 pywebview; sys_platform == "darwin"  # the native Mac window for the Lemur app
+pyobjc-framework-Vision; sys_platform == "darwin"  # reads text in photos and scanned PDFs (ocr.py), using macOS Live Text

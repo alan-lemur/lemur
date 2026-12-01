@@ -77,6 +77,26 @@ export const uploadFiles = (convId, fileList) => uploadTo(`/api/conversations/${
 export const listProjectFiles = (projectId) => request("GET", `/api/chat-org/projects/${projectId}/files`);
 export const uploadProjectFiles = (projectId, fileList) => uploadTo(`/api/chat-org/projects/${projectId}/files`, fileList);
 
+// The scanner (backend/routes/scan.py): photos of pages -> one straightened, searchable PDF.
+export const scanIntoChat = (convId, photos, name, straighten) =>
+  sendScan(`/api/conversations/${convId}/scan`, photos, name, straighten);
+export const scanIntoProject = (projectId, photos, name, straighten) =>
+  sendScan(`/api/chat-org/projects/${projectId}/scan`, photos, name, straighten);
+
+async function sendScan(url, photos, name, straighten) {
+  const form = new FormData();
+  for (const f of photos) form.append("files", f);
+  form.append("name", name || "");
+  form.append("straighten", straighten ? "true" : "false");
+  const res = await fetch(url, { method: "POST", body: form });
+  noticeLoggedOut(res);
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(typeof body.detail === "string" ? body.detail : `Scan failed (${res.status})`);
+  }
+  return res.json();
+}
+
 async function uploadTo(url, fileList) {
   const form = new FormData();
   for (const f of fileList) form.append("files", f);

@@ -20,7 +20,8 @@ If the embedding model isn't installed, search falls back to keywords only.
 
 Everything stays on your Mac. Chunk text and their numbers are stored ENCRYPTED in
 the database (tables doc_index and doc_chunks), like the rest of your data.
-Scanned PDFs (pictures of pages, no text layer) can't be read; Lemur says so.
+Photos and scanned PDFs (pictures of pages, no text layer) are read with the
+Mac's Live Text engine first (ocr.py), then go through the same steps.
 """
 
 import asyncio
@@ -36,6 +37,7 @@ import numpy as np
 import activity
 import database
 import encryption
+import ocr
 
 OLLAMA_URL = "http://localhost:11434"
 EMBED_MODEL = "nomic-embed-text"
@@ -78,6 +80,10 @@ def ensure_tables():
             );
             """
         )
+        # v0.4.2: remember which documents were read from pictures (photos, scanned PDFs).
+        cols = {r[1] for r in conn.execute("PRAGMA table_info(doc_index)")}
+        if "ocr" not in cols:
+            conn.execute("ALTER TABLE doc_index ADD COLUMN ocr INTEGER NOT NULL DEFAULT 0")
 
 
 def _set(file_id, **fields):
@@ -109,13 +115,15 @@ def attach(files: list[dict]) -> list[dict]:
     by_id = {r["file_id"]: dict(r) for r in rows}
     for f in files:
         idx = by_id.get(f["id"])
-        f["index"] = idx and {k: idx[k] for k in ("status", "progress", "pages", "chunks", "chars", "semantic", "error")}
+        f["index"] = idx and {k: idx.get(k) for k in ("status", "progress", "pages", "chunks", "chars", "semantic", "error", "ocr")}
     return files
 
 
 def should_index(file: dict) -> bool:
     if file.get("source") == "input":
         return False  # passed in by an Assembly Line box: already sized to be read whole
+    if ocr.is_image(file.get("mime")):
+        return ocr.available()  # photos: their text is read with Live Text
     return file.get("mime") == "application/pdf" or (
         (file.get("mime") or "").startswith("text/") and file.get("size", 0) > INDEX_TEXT_OVER_BYTES
     )
@@ -186,20 +194,41 @@ async def _index(file: dict):
     data = file_store.read_bytes(file)
 
     # 1. READ: text per page (in a helper thread, so Lemur stays responsive).
-    if file.get("mime") == "application/pdf":
+    used_ocr = 0
+    if ocr.is_image(file.get("mime")):
+        # A photo or screenshot: read its text with Live Text.
+        pages = [(1, await asyncio.to_thread(ocr.image_text, data))]
+        used_ocr = 1
+    elif file.get("mime") == "application/pdf":
         pages = await asyncio.to_thread(_pdf_pages, file["id"], data)
     else:
         pages = [(None, data.decode("utf-8", errors="replace"))]
-    del data
-    chars = sum(len(t) for _, t in pages)
     page_count = len(pages) if file.get("mime") == "application/pdf" else None
+    chars = sum(len(t) for _, t in pages)
+    if page_count and chars < 30 * page_count and ocr.available():
+        # Almost no text inside: it's probably scanned pictures of pages. Read them with Live Text.
+        _set(file["id"], status="reading", progress=0, pages=page_count, ocr=1)
+
+        def progress(n, total):
+            if n % 5 == 0 or n == total:
+                _set(file["id"], progress=0.5 * n / total)
+
+        pages = await asyncio.to_thread(ocr.pdf_pages_text, data, progress)
+        used_ocr = 1
+        chars = sum(len(t) for _, t in pages)
+    del data
+    if used_ocr and chars < 3:
+        _set(file["id"], status="scanned", progress=1, pages=page_count, chunks=0, chars=chars, ocr=1,
+             error="Lemur couldn't find any text in this picture." if not page_count
+             else "Lemur couldn't find readable text on these pages, even with Live Text.")
+        return
     if page_count and chars < 30 * page_count:
         _set(file["id"], status="scanned", progress=1, pages=page_count, chunks=0, chars=chars,
              error="This PDF has almost no text layer (it's probably scanned pictures of pages), so Lemur can't read it.")
         return
 
     chunks = _chunk(pages)
-    _set(file["id"], status="understanding", progress=0.5, pages=page_count, chunks=len(chunks), chars=chars)
+    _set(file["id"], status="understanding", progress=0.5, pages=page_count, chunks=len(chunks), chars=chars, ocr=used_ocr)
 
     # 2. UNDERSTAND: meaning-numbers for every chunk (skipped if the model isn't installed).
     vectors: list | None = []

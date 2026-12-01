@@ -19,7 +19,7 @@
   a good place for notes, instructions, or documents you use again and again.
 */
 import { useRef } from "react";
-import { Briefcase, Eye, EyeOff, FileText, FileImage, FileCode2, Trash2, Upload, PanelRightClose, Info } from "lucide-react";
+import { Briefcase, Eye, EyeOff, FileText, FileImage, FileCode2, Trash2, Upload, PanelRightClose, Info, ScanLine } from "lucide-react";
 
 const SOURCE_STYLES = {
   uploaded: "bg-sky-500/10 text-sky-700",
@@ -30,7 +30,7 @@ const SOURCE_STYLES = {
 };
 
 export default function ContextPanel({
-  files, project, projectFiles = [], onUploadProject, highlightIds, onUpload, onToggle, onDelete, onPreview, onClose,
+  files, project, projectFiles = [], onUploadProject, highlightIds, onUpload, onScan, onToggle, onDelete, onPreview, onClose,
 }) {
   const inputRef = useRef(null);
   const projectInputRef = useRef(null);
@@ -44,7 +44,8 @@ export default function ContextPanel({
   const isMedia = (f) => /^(image|audio|video)\//.test(f.mime || "");
   const sentSize = (f) =>
     f.index?.status === "ready" ? Math.min(f.index.chars || 0, 20000) : f.mime === "application/pdf" || isMedia(f) ? 0 : f.size;
-  const hasImages = inContext.some((f) => f.mime?.startsWith("image/"));
+  // Photos whose text Lemur read (Live Text) are fine; only pictures without text are invisible to the AI.
+  const hasImages = inContext.some((f) => f.mime?.startsWith("image/") && f.index?.status !== "ready");
   const approxTokens = Math.round(inContext.reduce((sum, f) => sum + sentSize(f), 0) / 4);
   const tooBig = approxTokens > 10000; // the local model's file budget (see backend/providers/ollama.py)
 
@@ -113,8 +114,8 @@ export default function ContextPanel({
             <span>
               About {approxTokens.toLocaleString()} tokens of files in use.
               {tooBig && " That's more than the local model can read at once, so long files will be cut short."}
-              {inContext.some((f) => f.index?.status === "ready") && " Big documents are searched: each message reads only the most relevant passages."}
-              {hasImages && " The AI can't see images yet: the local model reads text only."}
+              {inContext.some((f) => f.index?.status === "ready" && (f.index.chars || 0) > 20000) && " Big documents are searched: each message reads only the most relevant passages."}
+              {hasImages && " The AI reads the text in photos, but can't see what's in the picture itself."}
             </span>
           </div>
         )}
@@ -128,12 +129,21 @@ export default function ContextPanel({
             e.target.value = ""; // reset so choosing the same file again still works
           }}
         />
-        <button
-          onClick={() => inputRef.current.click()}
-          className="flex w-full items-center justify-center gap-2 rounded-lg border border-zinc-300 bg-zinc-100 py-2 text-sm text-zinc-800 hover:bg-zinc-200"
-        >
-          <Upload size={14} /> Add files
-        </button>
+        <div className="flex gap-2">
+          <button
+            onClick={() => inputRef.current.click()}
+            className="flex flex-1 items-center justify-center gap-2 rounded-lg border border-zinc-300 bg-zinc-100 py-2 text-sm text-zinc-800 hover:bg-zinc-200"
+          >
+            <Upload size={14} /> Add files
+          </button>
+          <button
+            onClick={onScan}
+            title="Turn photos of pages into one searchable PDF"
+            className="flex items-center justify-center gap-1.5 rounded-lg border border-zinc-300 bg-zinc-100 px-3 py-2 text-sm text-zinc-800 hover:bg-zinc-200"
+          >
+            <ScanLine size={14} /> Scan
+          </button>
+        </div>
         <p className="text-center text-[10px] text-zinc-400">PDFs up to 250 MB, other files up to 20 MB</p>
       </div>
     </aside>
@@ -184,7 +194,8 @@ function FileRow({ f, highlightIds, onToggle, onDelete, onPreview, deleteTitle =
 function IndexStatus({ index }) {
   if (!index) return null;
   if (["queued", "reading", "understanding"].includes(index.status)) {
-    const label = index.status === "queued" ? "Waiting to read…" : index.status === "reading" ? "Reading pages…" : "Understanding…";
+    const label =
+      index.status === "queued" ? "Waiting to read…" : index.status === "reading" ? (index.ocr ? "Reading text (Live Text)…" : "Reading pages…") : "Understanding…";
     return (
       <div className="mt-1">
         <div className="flex justify-between text-[10px] text-orange-700">
@@ -205,12 +216,13 @@ function IndexStatus({ index }) {
           index.semantic ? "searched by meaning and keywords" : "searched by keywords"
         }).`}
       >
-        {index.pages ? `${index.pages} pages · ` : ""}searchable{index.semantic ? "" : " (keywords)"}
+        {index.pages ? `${index.pages} pages · ` : ""}
+        {index.ocr ? "text read · " : ""}searchable{index.semantic ? "" : " (keywords)"}
       </div>
     );
   return (
     <div className="mt-0.5 text-[10px] leading-snug text-amber-700" title={index.error || ""}>
-      {index.status === "scanned" ? "No text found: probably a scanned PDF" : "Couldn't read this document"}
+      {index.status === "scanned" ? (index.ocr ? "No text found in this picture" : "No text found: probably a scanned PDF") : "Couldn't read this document"}
     </div>
   );
 }

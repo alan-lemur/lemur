@@ -167,8 +167,13 @@ Everything on Home is counted from Lemur's own data on your Mac. No AI is used, 
   - **Big PDFs (up to 250 MB).** After you add one, Lemur reads it in the background (a progress bar shows under the file), then marks it **searchable**. For every message, the AI reads only the passages most relevant to your question, found by meaning and by keywords, so even a 2,000-page PDF works. A note above the reply says how many passages it read.
     - Answers show **Sources** chips with page numbers (like `book.pdf · p. 807`). Click one to open the PDF at that page. Lemur finds those pages itself by matching the answer to the passages, so they appear even when the AI forgets to cite.
     - Meaning search uses a small local model, `nomic-embed-text` (install it with `ollama pull nomic-embed-text`). Without it, Lemur searches by keywords only.
-    - Scanned PDFs (pictures of pages, with no text inside) can't be read; the file is marked so.
+    - Scanned PDFs (pictures of pages, with no text inside) are read with your Mac's **Live Text** engine instead, page by page. The file then shows "text read · searchable".
     - Other files can be up to 20 MB.
+  - **Photos and screenshots**: Lemur reads the text in them with Live Text (built into macOS: nothing to download, nothing leaves your Mac), so the AI can use it. The AI can't see what's in the picture itself, only its text.
+  - **Scan pages** (the **Scan** button next to Add files): turn photos of pages into one PDF.
+    - Add photos, one per page (AirDrop them from your iPhone, or drag them in). They're put in order by file name; hover a photo to move or remove it.
+    - Lemur finds each page's edges, straightens and crops it, whitens the paper, and makes one small PDF. It then reads the text, so the AI can search it and cite page numbers.
+    - In a project chat, choose whether the PDF goes to this chat or to the whole project.
   - **Questions about a whole big document** ("summarize this book", "list every deadline") can't be answered from a few passages, so Lemur builds an **automatic Assembly Line**:
     - **Reader** boxes each read one part of the document (as much as fits the AI's memory) and take notes with page numbers.
     - **Combine** boxes merge the notes when there are many, and an **Answer** box writes the final answer, citing pages.
@@ -398,6 +403,9 @@ Lemur/   (the folder that contains this README)
 │   ├── routes/               ← the API, one file per section:
 │   │                            chat.py, files.py, settings.py, code.py, canvas.py, train.py
 │   ├── file_store.py         ← Context-panel files on disk + what the AI gets to see
+│   ├── doc_index.py          ← big documents: read, cut into passages, search (RAG)
+│   ├── ocr.py                ← reads text in photos and scanned PDFs (macOS Live Text)
+│   ├── scanner.py            ← photos of pages → one straightened PDF (the Scan button)
 │   ├── ai_files.py           ← spots files the AI wrote in a chat reply
 │   ├── code_tools/
 │   │   ├── sandbox.py        ← the folder lock + sandboxed command runner
@@ -436,7 +444,7 @@ Lemur/   (the folder that contains this README)
   - The **Hugging Face PEFT** trainer for non-Apple computers. It couldn't be tested on an Apple Silicon Mac and may need small fixes on another machine.
 - **One at a time:** one training run, and one run per canvas, at a time.
 - **Restarting the app stops runs:** an Assembly Line run or a training run doesn't survive a restart. Everything it finished is saved, and you start it again.
-- **Context panel images:** images can be previewed, but the default coding models can't "see" them.
+- **Context panel images:** Lemur reads the text in images (Live Text), but the default coding models can't "see" what's in the picture itself. Handwriting is read only when it's fairly neat.
 - **Mac only:** the Lemur app, `start.sh`, the folder picker and the command sandbox all rely on macOS.
 - **Lemur.app lives with its folder:** it runs the code in Lemur's folder, so keep that folder where it is (or rerun `make_app.sh` after moving it).
 
