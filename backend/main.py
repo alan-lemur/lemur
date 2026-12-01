@@ -39,7 +39,7 @@ secrets_store.migrate_from_database()  # move an old Claude key out of the datab
 if not encryption.needs_recovery_key():
     encryption.encrypt_everything()  # one-time: encrypt existing chats/files (backs up first)
 
-app = FastAPI(title="Lemur", version="0.4.1")
+app = FastAPI(title="Lemur", version="0.4.2")
 @app.exception_handler(encryption.KeyMissing)
 async def key_missing(request, exc):
     # The data is encrypted but this Mac doesn't have the key: explain instead of crashing.
